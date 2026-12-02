@@ -86,7 +86,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: ${GF_ANONYMOUS_ROLE:-Editor}
       GF_USERS_DEFAULT_THEME: dark
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/trainspotting.json
-      GF_SERVER_ROOT_URL: http://127.0.0.1:3000
+      GF_SERVER_ROOT_URL: ${GF_ROOT_URL:-http://127.0.0.1:3000}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"

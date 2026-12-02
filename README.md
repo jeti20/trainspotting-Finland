@@ -201,6 +201,48 @@ docker compose run --rm tempo-verify
 docker compose run --rm loki-verify
 ```
 
+### Running it 24/7 on a server
+
+Every service has `restart: unless-stopped` and the data has a retention limit (Tempo and Loki
+7 days, Prometheus 30 days), so the stack can run unattended. On Ubuntu:
+
+```bash
+curl -fsSL https://get.docker.com | sudo sh
+sudo systemctl enable docker            # containers come back after a reboot
+
+git clone https://github.com/jeti20/trainspotting-Finland.git
+cd trainspotting-Finland
+cp .env.example .env
+```
+
+In `.env`, set `GF_SECURITY_ADMIN_PASSWORD`, set `GF_RENDERER_TOKEN` (e.g. `openssl rand -hex 24`)
+and set `GF_ANONYMOUS_ROLE=Viewer`, so visitors can look but not edit. Leave `BIND_ADDR=127.0.0.1`.
+Then start it:
+
+```bash
+docker compose up -d --build
+docker compose logs -f conductor        # first trains after ~30 s
+```
+
+The ports listen on localhost only. Pick one of these to reach Grafana:
+
+- **Just you:** an SSH tunnel, `ssh -L 3000:localhost:3000 user@server`, then open <http://localhost:3000>.
+- **Public link:** a reverse proxy with HTTPS in front of port 3000, e.g. Caddy
+  (`/etc/caddy/Caddyfile`):
+
+  ```
+  trains.example.com {
+      reverse_proxy 127.0.0.1:3000
+  }
+  ```
+
+  Set `GF_ROOT_URL=https://trains.example.com` in `.env` and run `docker compose up -d` again.
+  Open only 22, 80 and 443 in the firewall (`ufw allow OpenSSH && ufw allow 80,443/tcp && ufw enable`).
+
+To update: `git pull && docker compose up -d --build`. Plan for about 2-4 GB of RAM (check with
+`docker stats`). `renderer` (headless Chromium) is the easiest one to drop if memory is tight,
+since it is only needed for PNG export.
+
 ## Repository layout
 
 ```
