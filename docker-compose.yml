@@ -1,0 +1,171 @@
+# Trainspotting - distributed tracing for the Finnish railway.
+#
+#   Digitraffic (live trains, CC BY 4.0)
+#        |  HTTPS/JSON, polled every 30 s
+#        v
+#   conductor --OTLP/HTTP--> Alloy --traces--> Tempo 3 --metrics-generator--> Prometheus 3
+#   (train -> trace,                \--logs---> Loki 3                       (remote_write
+#    station -> service,                                                      + exemplars)
+#    delay -> span)                       all four --> Grafana 13
+#
+# One small stdlib-only Python adapter; everything else is configuration.
+
+name: trainspotting
+
+services:
+
+  conductor:
+    build: ./conductor
+    environment:
+      OTLP_ENDPOINT: http://alloy:4318
+      DIGITRAFFIC_USER: ${DIGITRAFFIC_USER:-trainspotting-portfolio}
+      TRAIN_CATEGORIES: ${TRAIN_CATEGORIES:-Long-distance,Commuter}
+      POLL_SECONDS: ${POLL_SECONDS:-30}
+      METRICS_PORT: "9464"   # /metrics for Prometheus (internal network only)
+    volumes:
+      - conductor_data:/data
+    depends_on: [alloy]
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.20.1
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:12345:12345"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+    depends_on: [tempo, loki]
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:3.1.0
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    user: "0"   # writes to the named volume
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.8
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-remote-write-receiver
+      - --enable-feature=exemplar-storage
+      - --web.enable-lifecycle
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:9090:9090"
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.2.3
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: ${GF_ANONYMOUS_ENABLED:-true}
+      # Editor: panels can be edited and Explore used without logging in.
+      # Safe only because the port binds to 127.0.0.1 - set Viewer before exposing it.
+      GF_AUTH_ANONYMOUS_ORG_ROLE: ${GF_ANONYMOUS_ROLE:-Editor}
+      GF_USERS_DEFAULT_THEME: dark
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/trainspotting.json
+      GF_SERVER_ROOT_URL: http://127.0.0.1:3000
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Server-side rendering (PNG export, README screenshots).
+      GF_RENDERING_SERVER_URL: http://renderer:8081/render
+      GF_RENDERING_CALLBACK_URL: http://grafana:3000/
+      GF_RENDERING_RENDERER_TOKEN: ${GF_RENDERER_TOKEN:-change-me-renderer-token}
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus, tempo, loki, renderer]
+    restart: unless-stopped
+
+  renderer:
+    image: grafana/grafana-image-renderer:v5.12.6
+    environment:
+      AUTH_TOKEN: ${GF_RENDERER_TOKEN:-change-me-renderer-token}
+    restart: unless-stopped
+
+  # Tooling (profile "tools"), never started by `docker compose up`:
+  #   docker compose run --rm conductor-test  # unit tests of the adapter
+  #   docker compose run --rm promtool        # prometheus.yml + rule files
+  #   docker compose run --rm promtool-test   # unit tests of the recording rules
+  #   docker compose run --rm alloy-validate  # Alloy syntax + component graph
+  #   docker compose run --rm tempo-verify    # Tempo config
+  #   docker compose run --rm loki-verify     # Loki config
+  conductor-test:
+    image: python:3.13-slim
+    profiles: [tools]
+    command: ["python", "-m", "unittest", "discover", "-v", "-s", "/src/tests"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./conductor:/src:ro
+
+  promtool:
+    image: prom/prometheus:v3.15.0
+    profiles: [tools]
+    entrypoint: ["promtool"]
+    command: ["check", "config", "/etc/prometheus/prometheus.yml"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+
+  promtool-test:
+    image: prom/prometheus:v3.15.0
+    profiles: [tools]
+    entrypoint: ["promtool"]
+    command: ["test", "rules", "rules_test.yml"]
+    working_dir: /etc/prometheus/tests
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+
+  alloy-validate:
+    image: grafana/alloy:v1.20.1
+    profiles: [tools]
+    command: ["validate", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+
+  tempo-verify:
+    image: grafana/tempo:3.1.0
+    profiles: [tools]
+    command: ["-config.file=/etc/tempo/tempo.yaml", "-config.verify=true"]
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+
+  loki-verify:
+    image: grafana/loki:3.7.8
+    profiles: [tools]
+    command: ["-config.file=/etc/loki/loki.yaml", "-verify-config"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+
+volumes:
+  conductor_data:
+  tempo_data:
+  loki_data:
+  prometheus_data:
+  grafana_data:

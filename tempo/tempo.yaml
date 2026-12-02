@@ -1,0 +1,80 @@
+# Grafana Tempo 3 - monolithic mode (-target=all, no Kafka), local storage.
+#
+# Tempo does more than store here: its metrics-generator turns the train traces
+# into Prometheus metrics.
+#   service-graphs  every ride (CLIENT, station A) + stop (SERVER, station B)
+#                   pair is an edge A -> B: the service graph IS the rail map
+#   span-metrics    rate / errors / duration per station and span name; the
+#                   "late" span's duration is the delay itself
+# Exemplars (trace IDs) go along, so a histogram bucket links to a train.
+
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+metrics_generator:
+  # A ride is reported when the train leaves the next station, i.e. after the
+  # dwell. Default slack (30 s) would drop almost every ride from the metrics.
+  metrics_ingestion_time_range_slack: 30m
+  registry:
+    external_labels:
+      source: tempo
+    # Quiet stations (a few trains a day) keep their series between trains.
+    stale_duration: 6h
+  processor:
+    service_graphs:
+      # Rail durations are minutes, not milliseconds.
+      histogram_buckets: [30, 60, 120, 180, 300, 600, 900, 1800, 3600, 7200]
+    span_metrics:
+      histogram_buckets: [30, 60, 120, 180, 300, 600, 900, 1800, 3600, 7200]
+      # One value per station or per train category - no churn.
+      dimensions:
+        - train.category
+        - station.code
+        - station.lat
+        - station.lon
+      # Journey (root) spans are named after the train: keep them out of the
+      # metrics, they would be a new series per train.
+      filter_policies:
+        - exclude:
+            match_type: strict
+            attributes:
+              - key: resource.service.name
+                value: VR
+  storage:
+    path: /var/tempo/generator/wal
+    remote_write:
+      - url: http://prometheus:9090/api/v1/write
+        send_exemplars: true
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+    # Blocks flushed by the live-store become searchable after the next poll
+    # (default 5 min). Trains are long traces - see them sooner.
+    blocklist_poll: 1m
+
+backend_worker:
+  compaction:
+    block_retention: 168h
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [service-graphs, span-metrics]
+
+usage_report:
+  reporting_enabled: false

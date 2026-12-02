@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: docker compose config
+        run: docker compose config --quiet
+
+      - name: Conductor unit tests (a real train -> spans)
+        run: docker compose run --rm conductor-test
+
+      - name: Conductor image builds
+        run: docker compose build conductor
+
+      - name: Alloy config
+        run: docker compose run --rm alloy-validate
+
+      - name: Tempo config
+        run: docker compose run --rm tempo-verify
+
+      - name: Loki config
+        run: docker compose run --rm loki-verify
+
+      - name: Prometheus config + rules (promtool)
+        run: docker compose run --rm promtool
+
+      - name: Recording rule unit tests
+        run: docker compose run --rm promtool-test
+
+      - name: Dashboards are valid JSON with unique uids
+        run: |
+          set -euo pipefail
+          for f in grafana/dashboards/*.json; do
+            jq -e '.uid and .title and (.panels | length > 0)' "$f" > /dev/null || { echo "invalid: $f"; exit 1; }
+            jq -e '[.panels[] | select(.targets) | [.targets[].refId] | length == (unique | length)] | all' "$f" > /dev/null \
+              || { echo "duplicate refId in a panel: $f"; exit 1; }
+          done
+
+      - name: YAML files parse
+        run: |
+          set -euo pipefail
+          for f in tempo/tempo.yaml loki/loki.yaml prometheus/prometheus.yml prometheus/rules/*.yml prometheus/tests/*.yml grafana/provisioning/*/*.yaml; do
+            yq e '.' "$f" > /dev/null || { echo "invalid: $f"; exit 1; }
+          done

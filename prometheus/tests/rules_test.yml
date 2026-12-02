@@ -1,0 +1,66 @@
+# promtool test rules - run: docker compose run --rm promtool-test
+rule_files:
+  - ../rules/trains.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Tampere: 60 arrivals per hour, 15 of them late. Pasila: 120, none late.
+  # Two Tempo instances (restart) must not split a station.
+  - interval: 1m
+    input_series:
+      - series: 'traces_spanmetrics_calls_total{span_name="stop", status_code="STATUS_CODE_OK", service="Tampere", station_code="TPE", station_lat="61.4986", station_lon="23.7739", train_category="Long-distance", __metrics_gen_instance="a"}'
+        values: '0+0.75x60'
+      - series: 'traces_spanmetrics_calls_total{span_name="stop", status_code="STATUS_CODE_ERROR", service="Tampere", station_code="TPE", station_lat="61.4986", station_lon="23.7739", train_category="Long-distance", __metrics_gen_instance="a"}'
+        values: '0+0.25x60'
+      - series: 'traces_spanmetrics_calls_total{span_name="stop", status_code="STATUS_CODE_OK", service="Pasila", station_code="PSL", station_lat="60.1986", station_lon="24.9339", train_category="Commuter", __metrics_gen_instance="a"}'
+        values: '0+1x60'
+      - series: 'traces_spanmetrics_calls_total{span_name="stop", status_code="STATUS_CODE_OK", service="Pasila", station_code="PSL", station_lat="60.1986", station_lon="24.9339", train_category="Commuter", __metrics_gen_instance="b"}'
+        values: '0+1x60'
+      # passing through is not an arrival
+      - series: 'traces_spanmetrics_calls_total{span_name="pass", status_code="STATUS_CODE_ERROR", service="Pasila", station_code="PSL", station_lat="60.1986", station_lon="24.9339", train_category="Commuter", __metrics_gen_instance="a"}'
+        values: '0+5x60'
+    promql_expr_test:
+      - expr: station:arrivals:increase1h
+        eval_time: 60m
+        exp_samples:
+          - labels: 'station:arrivals:increase1h{service="Tampere", station_code="TPE", station_lat="61.4986", station_lon="23.7739"}'
+            value: 60
+          - labels: 'station:arrivals:increase1h{service="Pasila", station_code="PSL", station_lat="60.1986", station_lon="24.9339"}'
+            value: 120
+      - expr: station:late_ratio:1h
+        eval_time: 60m
+        exp_samples:
+          - labels: 'station:late_ratio:1h{service="Tampere", station_code="TPE", station_lat="61.4986", station_lon="23.7739"}'
+            value: 0.25
+          - labels: 'station:late_ratio:1h{service="Pasila", station_code="PSL", station_lat="60.1986", station_lon="24.9339"}'
+            value: 0
+      - expr: network:punctuality:ratio1h
+        eval_time: 60m
+        exp_samples:
+          - labels: 'network:punctuality:ratio1h{train_category="Long-distance"}'
+            value: 0.75
+          - labels: 'network:punctuality:ratio1h{train_category="Commuter"}'
+            value: 1
+
+  # Delays: 10 late arrivals per minute, 8 of them up to 2 min, 2 between 5 and 10 min.
+  - interval: 1m
+    input_series:
+      - series: 'traces_spanmetrics_latency_bucket{span_name="late", train_category="Commuter", le="60"}'
+        values: '0+0x60'
+      - series: 'traces_spanmetrics_latency_bucket{span_name="late", train_category="Commuter", le="120"}'
+        values: '0+8x60'
+      - series: 'traces_spanmetrics_latency_bucket{span_name="late", train_category="Commuter", le="300"}'
+        values: '0+8x60'
+      - series: 'traces_spanmetrics_latency_bucket{span_name="late", train_category="Commuter", le="600"}'
+        values: '0+10x60'
+      - series: 'traces_spanmetrics_latency_bucket{span_name="late", train_category="Commuter", le="+Inf"}'
+        values: '0+10x60'
+    promql_expr_test:
+      # rank 9 of 10 falls halfway into the 300..600 s bucket -> 450 s = 7.5 min
+      # (round: rates are floats, 7.5 comes out as 7.500000000000002)
+      - expr: round(network:delay_minutes:p90_1h, 0.01)
+        eval_time: 60m
+        exp_samples:
+          - labels: '{train_category="Commuter"}'
+            value: 7.5

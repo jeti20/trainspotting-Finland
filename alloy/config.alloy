@@ -1,0 +1,51 @@
+// =============================================================================
+// Trainspotting - Grafana Alloy: the single OTLP entry point.
+//
+//   conductor --OTLP/HTTP--> Alloy --traces--> Tempo   (+ metrics-generator -> Prometheus)
+//                                  \--logs----> Loki    (native OTLP endpoint)
+//
+// Live component graph: http://localhost:12345
+// =============================================================================
+
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+otelcol.receiver.otlp "default" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces = [otelcol.processor.batch.default.input]
+    logs   = [otelcol.processor.batch.default.input]
+  }
+}
+
+// One conductor request = one batch, so a ride (CLIENT) and the stop after it
+// (SERVER) reach Tempo together - the service graph pairs them within 10 s.
+otelcol.processor.batch "default" {
+  timeout = "2s"
+
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+    logs   = [otelcol.exporter.otlphttp.loki.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+
+    tls {
+      insecure = true
+    }
+  }
+}
+
+otelcol.exporter.otlphttp "loki" {
+  client {
+    endpoint = "http://loki:3100/otlp"
+  }
+}

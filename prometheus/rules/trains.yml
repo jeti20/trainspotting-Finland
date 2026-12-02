@@ -1,0 +1,56 @@
+# Recording rules on top of Tempo's span metrics.
+#
+# Span names (set by the conductor):
+#   stop  SERVER    a train arrived at a commercial stop; ERROR = late
+#                   (Commuter >= 3 min, Long-distance >= 5 min)
+#   pass  SERVER    a train passed a timing point without stopping
+#   ride  CLIENT    travel between two timing points
+#   late  INTERNAL  scheduled -> actual arrival; its duration IS the delay
+#
+# `sum by` drops __metrics_gen_instance and source, so a Tempo restart does not
+# split the series.
+groups:
+  - name: trains-stations
+    interval: 1m
+    rules:
+      - record: station:arrivals:increase1h
+        expr: |
+          sum by (service, station_code, station_lat, station_lon) (
+            increase(traces_spanmetrics_calls_total{span_name="stop"}[1h])
+          )
+
+      - record: station:late_arrivals:increase1h
+        expr: |
+          sum by (service, station_code, station_lat, station_lon) (
+            increase(traces_spanmetrics_calls_total{span_name="stop", status_code="STATUS_CODE_ERROR"}[1h])
+          )
+
+      # 0..1. A station with no late train has no late series: fill in 0.
+      - record: station:late_ratio:1h
+        expr: |
+          (station:late_arrivals:increase1h or 0 * station:arrivals:increase1h)
+          / (station:arrivals:increase1h > 0)
+
+  - name: trains-network
+    interval: 1m
+    rules:
+      - record: network:arrivals:increase1h
+        expr: |
+          sum by (train_category) (
+            increase(traces_spanmetrics_calls_total{span_name="stop"}[1h])
+          )
+
+      # Share of arrivals that were on time, per train category.
+      - record: network:punctuality:ratio1h
+        expr: |
+          1 - (
+            sum by (train_category) (increase(traces_spanmetrics_calls_total{span_name="stop", status_code="STATUS_CODE_ERROR"}[1h]))
+            or 0 * network:arrivals:increase1h
+          ) / (network:arrivals:increase1h > 0)
+
+      # How late are late trains? 90th percentile of the "late" span, in minutes.
+      - record: network:delay_minutes:p90_1h
+        expr: |
+          histogram_quantile(0.9,
+            sum by (train_category, le) (rate(traces_spanmetrics_latency_bucket{span_name="late"}[1h]))
+          ) / 60

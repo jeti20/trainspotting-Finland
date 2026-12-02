@@ -1,0 +1,202 @@
+[
+ {
+  "countryCode": "FI",
+  "latitude": 62.302807,
+  "longitude": 26.478116,
+  "passengerTraffic": true,
+  "stationName": "Hankasalmi",
+  "stationShortCode": "HKS",
+  "stationUICCode": 427,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.550664,
+  "longitude": 24.087374,
+  "passengerTraffic": false,
+  "stationName": "Haviseva",
+  "stationShortCode": "HVS",
+  "stationUICCode": 1021,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.241455,
+  "longitude": 25.754984,
+  "passengerTraffic": true,
+  "stationName": "Jyväskylä",
+  "stationShortCode": "JY",
+  "stationUICCode": 240,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.865627,
+  "longitude": 25.173294,
+  "passengerTraffic": true,
+  "stationName": "Jämsä",
+  "stationShortCode": "JÄS",
+  "stationUICCode": 204,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.89613,
+  "longitude": 25.171247,
+  "passengerTraffic": false,
+  "stationName": "Jämsänkoski",
+  "stationShortCode": "JSK",
+  "stationUICCode": 205,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.811782,
+  "longitude": 24.944751,
+  "passengerTraffic": false,
+  "stationName": "Lahdenperä",
+  "stationShortCode": "LPR",
+  "stationUICCode": 1149,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.259872,
+  "longitude": 26.195893,
+  "passengerTraffic": true,
+  "stationName": "Lievestuore",
+  "stationShortCode": "LVT",
+  "stationUICCode": 246,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.740823,
+  "longitude": 24.813105,
+  "passengerTraffic": false,
+  "stationName": "Länkipohja",
+  "stationShortCode": "LÄP",
+  "stationUICCode": 203,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.110893,
+  "longitude": 25.651352,
+  "passengerTraffic": false,
+  "stationName": "Muurame",
+  "stationShortCode": "MUU",
+  "stationUICCode": 433,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.283143,
+  "longitude": 27.045557,
+  "passengerTraffic": false,
+  "stationName": "Naarajärvi",
+  "stationShortCode": "NRI",
+  "stationUICCode": 895,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.650095,
+  "longitude": 24.368047,
+  "passengerTraffic": true,
+  "stationName": "Orivesi",
+  "stationShortCode": "OV",
+  "stationUICCode": 190,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.301253,
+  "longitude": 27.16753,
+  "passengerTraffic": true,
+  "stationName": "Pieksämäki asema",
+  "stationShortCode": "PM",
+  "stationUICCode": 400,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.239957,
+  "longitude": 25.801006,
+  "passengerTraffic": false,
+  "stationName": "Rauhalahti",
+  "stationShortCode": "RHL",
+  "stationUICCode": 1225,
+  "type": "TURNOUT_IN_THE_OPEN_LINE"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.990369,
+  "longitude": 25.410596,
+  "passengerTraffic": false,
+  "stationName": "Saakoski",
+  "stationShortCode": "SAA",
+  "stationUICCode": 668,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.724742,
+  "longitude": 24.658868,
+  "passengerTraffic": false,
+  "stationName": "Talviainen",
+  "stationShortCode": "TV",
+  "stationUICCode": 1270,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.498236,
+  "longitude": 23.773454,
+  "passengerTraffic": true,
+  "stationName": "Tampere asema",
+  "stationShortCode": "TPE",
+  "stationUICCode": 160,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.491461,
+  "longitude": 23.785189,
+  "passengerTraffic": false,
+  "stationName": "Tampere Järvensivu",
+  "stationShortCode": "JVS",
+  "stationUICCode": 1272,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 61.70059,
+  "longitude": 24.548925,
+  "passengerTraffic": false,
+  "stationName": "Torkkeli",
+  "stationShortCode": "TRK",
+  "stationUICCode": 1283,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.247587,
+  "longitude": 25.879324,
+  "passengerTraffic": false,
+  "stationName": "Vaajakoski",
+  "stationShortCode": "VKO",
+  "stationUICCode": 245,
+  "type": "STATION"
+ },
+ {
+  "countryCode": "FI",
+  "latitude": 62.309222,
+  "longitude": 26.752862,
+  "passengerTraffic": false,
+  "stationName": "Venetmäki",
+  "stationShortCode": "VKI",
+  "stationUICCode": 428,
+  "type": "STATION"
+ }
+]

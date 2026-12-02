@@ -1,0 +1,27 @@
+# Prometheus receives the train metrics from Tempo's metrics-generator via
+# remote_write (with exemplars) and scrapes the stack itself, including the
+# conductor (its own counters + the Digitraffic station list as an info metric).
+global:
+  scrape_interval: 30s
+  evaluation_interval: 1m
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]
+
+  - job_name: conductor
+    static_configs:
+      - targets: [conductor:9464]
+
+  - job_name: stack
+    static_configs:
+      - targets: [alloy:12345]
+        labels: {component: alloy}
+      - targets: [tempo:3200]
+        labels: {component: tempo}
+      - targets: [loki:3100]
+        labels: {component: loki}

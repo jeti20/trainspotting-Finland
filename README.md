@@ -1,0 +1,237 @@
+# 🚆 Trainspotting
+
+**Distributed tracing for a whole country's railway. Every train in Finland is a trace, every
+station is a microservice, and being late is a span.**
+
+[![ci](https://github.com/jeti20/trainspotting-Finland/actions/workflows/ci.yml/badge.svg)](https://github.com/jeti20/trainspotting-Finland/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+![Tempo 3.1](https://img.shields.io/badge/Tempo-3.1-F46800?logo=grafana&logoColor=white)
+![Grafana 13.2](https://img.shields.io/badge/Grafana-13.2-F46800?logo=grafana&logoColor=white)
+![Alloy 1.20](https://img.shields.io/badge/Alloy-1.20-F46800?logo=grafana&logoColor=white)
+![Prometheus 3.15](https://img.shields.io/badge/Prometheus-3.15-E6522C?logo=prometheus&logoColor=white)
+![Adapter](https://img.shields.io/badge/adapter-stdlib_Python,_no_dependencies-blue)
+
+Tracing tools are built for one question: *a request went through twenty services; where did
+it get slow?* A train journey asks the same thing. IC 27 leaves Helsinki, passes 60 timing
+points, stops in Tampere and Seinäjoki and arrives in Oulu 9 minutes late. Where did it lose
+those minutes?
+
+Trainspotting reads Finland's live train data and sends it to **Grafana Tempo** as
+OpenTelemetry traces. Nothing in the stack knows it is looking at trains, and it still works:
+
+- Tempo's **service graph** rebuilds the Finnish rail network on its own, from traces.
+- **Span metrics** carry station coordinates, so a map of every point trains passed draws
+  the railway lines, and nobody has to draw them.
+- **Exemplars** take you from a delay histogram to the exact train.
+- **TraceQL** answers railway questions, such as which stretch of track trains lose the most time on.
+- **Logs** in Loki work as station announcements, and each one opens its train's trace.
+
+![Dashboard](docs/img/dashboard.png)
+
+## The mapping
+
+| Microservices | Railway | In the trace |
+|---|---|---|
+| request | one train run (IC 27, 27 Oct) | trace, ID = `sha256(date/train number)` |
+| service | station or timing point | OTLP resource, `service.name = "Tampere"` |
+| outgoing call | travelling to the next station | `ride` span, kind `CLIENT`, in the departure station |
+| handling a request | arriving at, standing at or passing a station | `stop` / `pass` span, kind `SERVER`, child of the ride |
+| error | arriving late (Commuter ≥ 3 min, Long-distance ≥ 5 min) | `stop` status `ERROR`, message `"7 min late"` |
+| latency | the delay itself | `late` span, from **scheduled** to **actual** arrival |
+| exception | official delay cause ("Track work", "Traffic control") | span event `delay cause` |
+| request timeout budget | the timetable | root span, from departure to the **planned** arrival |
+| access log | station announcement | OTLP log with the train's `trace_id` |
+
+Because every `ride` (CLIENT, station A) has a `stop`/`pass` child (SERVER, station B),
+Tempo's metrics-generator records an edge **A → B** for every stretch of track a train
+covers. The service graph ends up as the physical rail network (Explore → Tempo →
+*Service Graph*). Request rate is trains per second, "response time" is how long trains
+stood at the station, and failed requests are late arrivals. Two dashboard panels read
+those edges directly: *Busiest stretches of track* and *Where do trains stand the longest?*.
+
+## One train, as a trace
+
+![The night train PYO 274 Kemijärvi to Helsinki, on its way](docs/img/trace.png)
+
+*PYO 274, the night train from Kemijärvi in Lapland to Helsinki, about a third of the way
+through its 14-hour timetable. It stood 50 minutes in Rovaniemi and was a minute or two
+late at several points.*
+
+The top bar (service `VR`) is the **timetable**. It starts when the train leaves and ends at
+the planned arrival. Under it the stations follow one another: `ride` to the next station,
+`stop` or `pass` at it, and a `late` span wherever the train arrived after schedule. When a
+train runs late, its spans **stick out past the end of the timetable**, so you can see the
+delay without reading a number. Click a red `stop` for the delay cause event, or use
+*Logs for this span* to read the station announcements of that train.
+
+## What's on the dashboard
+
+| Panel | Built from | What it shows |
+|---|---|---|
+| *How to read this page* | text | what the colours and dots mean, and what counts as late, in plain language |
+| Headline numbers | Prometheus (recording rules on span metrics + conductor) | trains on the move right now, arrivals and late arrivals in the last hour, share on time per category |
+| *Stations: how many trains arrived late* | Prometheus, geomap, 3 layers | grey dots: every point on the track a train passed, which together draw the rail lines. Coloured circles: passenger stations by share of late arrivals. Faint circles: passenger stations where no train stopped in the period (the only layer not from traces: Digitraffic's station list as `trainspotting_station_info`). Coordinates are resource attributes that go into span metrics as labels (`station_lat`, `station_lon`) |
+| *How late were late trains?* | Prometheus heatmap + **exemplars** | delay distribution over time; each blue dot is a real train, and clicking it opens its trace |
+| *Where do trains lose time?* | **TraceQL metrics** | stretches of track where trains added the most minutes of delay |
+| *Trains that arrived 5+ minutes late* | **TraceQL search** (spans table) | train, route, station, minutes late; click a train to show it below |
+| *Station announcements* | Loki (OTLP logs) | "IC 27 Helsinki → Oulu arrived at Tampere 7 min late, track 3"; each line opens its train |
+| *Share of trains on time, through the day* | Prometheus recording rule | punctuality per category, as a time series |
+| *Busiest stretches of track* | Tempo **service graph** metrics | top 10 edges `client → server` by trains |
+| *Where do trains stand the longest?* | Tempo **service graph** metrics | average dwell time = the "server response time" of a station |
+| *Why were trains late?* | conductor metric `trainspotting_delay_causes_recent` | official delay causes ("Traffic control", "Track", "Passenger service"...) of today's and yesterday's trains |
+| *Where do trains catch up?* | **TraceQL metrics** | the mirror of *lose time*: stretches where late trains made up the most minutes (`span.delay.recovered_minutes`) |
+| *Busiest stations* | span metrics | stops per station |
+| *Behind the scenes* (row) | conductor + Tempo self-metrics | seconds since the last update from Digitraffic, failed polls, spans per minute sent by the conductor vs received by Tempo |
+| *One train's trip* | Tempo trace view | the train picked in the **Train** menu (filled from Tempo tag values) or in the table |
+
+## TraceQL cookbook
+
+Paste these into **Explore → Tempo**. All of them were run against live data.
+
+```traceql
+// Trains that arrived 15+ minutes late somewhere
+{ name = "late" && duration > 15m }
+
+// Late arrivals at Helsinki
+{ resource.service.name = "Helsinki" && name = "stop" && status = error }
+
+// Where the delay is born: legs on which a train lost 3+ minutes
+{ name = "ride" && span.delay.gained_minutes >= 3 }
+
+// Structural query: long-distance trains with a leg that lost 3+ minutes
+{ resource.service.name = "VR" && span.train.category = "Long-distance" }
+  > { name = "ride" && span.delay.gained_minutes >= 3 }
+
+// Trains that stopped in both Pasila and Tampere
+{ resource.service.name = "Pasila" } && { resource.service.name = "Tampere" }
+
+// Delays with an official cause, e.g. traffic control
+{ event.cause.category = "Traffic control" }
+
+// Trains that reached their final station on time
+{ span.journey.final = true && status = ok }
+
+// Night trains (PYO = "pikajuna, yöjuna")
+{ span.train.type = "PYO" }
+```
+
+TraceQL **metrics** (Explore → Tempo → *Metrics*):
+
+```traceql
+// p90 delay per train category
+{ name = "late" } | quantile_over_time(duration, .9) by (span.train.category)
+
+// Average arrival delay per train type (IC, S, PYO, commuter lines...)
+{ name = "stop" } | avg_over_time(span.delay.minutes) by (span.train.type)
+
+// Minutes of delay added per stretch of track, top 10
+{ name = "ride" && span.delay.gained_minutes > 0 }
+  | sum_over_time(span.delay.gained_minutes) by (span.rail.segment) | topk(10)
+```
+
+## How it works
+
+```
+Digitraffic (Fintraffic)        conductor                 Alloy                  Tempo 3
+/live-trains?version=N  ──────> train -> spans  ──OTLP──> receiver ─traces─────> live-store, blocks
+every 30 s, only changed        station -> resource       batch   ─logs──┐       metrics-generator
+trains (incremental)            delay -> span                            │         service-graphs
+                                announcement -> log                      v         span-metrics ──remote_write──> Prometheus 3
+                                                                       Loki 3                     + exemplars    recording rules
+                                                                                                                     │
+                                Grafana 13 <────────────────── Tempo, Loki, Prometheus ─────────────────────────────┘
+```
+
+- **conductor** (`conductor/conductor.py`, ~400 lines, Python standard library only) is the
+  only code. It asks Digitraffic for trains changed since the last `version`, works out which
+  stops were completed since then, and posts OTLP/JSON to Alloy. It keeps no SDK and no
+  in-memory spans: trace and span IDs are hashes of *train + stop*, so a span sent at 8:00
+  and one sent at 13:00 end up in the same trace, and a span sent twice is deduplicated.
+  It keeps a small state file (API `version` plus stops already sent), saved only after a
+  successful send. On `:9464/metrics` it exposes its own counters (polls, errors, spans and announcements sent,
+  time of the last successful poll), trains running right now per category
+  (`trainspotting_trains_running`), official delay causes of today's and yesterday's trains
+  (`trainspotting_delay_causes_recent`), and the station list from Digitraffic as an info metric,
+  `trainspotting_station_info{service, station_code, station_lat, station_lon, passenger}`.
+- **Alloy** is the single OTLP entry point. It batches, sends traces to Tempo over gRPC and
+  logs to Loki's native OTLP endpoint.
+- **Tempo** stores the traces and runs the **metrics-generator**:
+  - `service-graphs` builds the rail network (`traces_service_graph_request_total{client="Pasila", server="Helsinki"}`);
+  - `span-metrics` is filtered to drop root spans (one name per train would mean one series per
+    train). Its extra dimensions are `train.category` and `station.code/lat/lon`, all fixed per
+    station, so there is no churn. Buckets are 30 s to 2 h, because rail is measured in minutes.
+  - `metrics_ingestion_time_range_slack: 30m`, because a ride is reported only after the train
+    leaves the next station.
+- **Prometheus** receives the metrics via remote_write with exemplars, and computes the station
+  and network numbers in recording rules (unit-tested with promtool).
+- **Grafana** wires the signals together: exemplar → trace, trace → announcements (Loki),
+  announcement → trace (derived field on `trace_id`), station → its metrics.
+
+## Run it
+
+Requirements: Docker with Compose. Nothing else, and no API key.
+
+```bash
+cp .env.example .env        # optional, every value has a default
+docker compose up -d --build
+```
+
+| What | URL |
+|---|---|
+| Grafana (home dashboard) | <http://localhost:3000> |
+| Prometheus | <http://localhost:9090> |
+| Alloy component graph | <http://localhost:12345> |
+
+On first start the conductor sends the whole current day (~480 trains, ~17,000 spans) so
+there is something to look at straight away. Those traces are searchable after ~15 minutes
+(see the [problem log](docs/dziennik-problemow.md#11-wyszukiwanie-w-tempo-nie-widziało-pociągów-z-backfillu)).
+Metrics and announcements come only from live trains, so the headline numbers fill in during
+the first hour. Finland is UTC+2/+3, and there are few trains between 01:00 and 05:00 local time.
+
+To trace freight trains as well: `TRAIN_CATEGORIES=Long-distance,Commuter,Cargo` in `.env`.
+
+### Checks (also in CI)
+
+```bash
+docker compose run --rm conductor-test   # 20 unit tests on a real train (IC 148 Pieksämäki → Tampere)
+docker compose run --rm promtool         # Prometheus config + rules
+docker compose run --rm promtool-test    # recording rule unit tests
+docker compose run --rm alloy-validate
+docker compose run --rm tempo-verify
+docker compose run --rm loki-verify
+```
+
+## Repository layout
+
+```
+conductor/            the adapter (Dockerfile, conductor.py, tests/ with a real train as fixture)
+alloy/config.alloy    OTLP in, traces -> Tempo, logs -> Loki
+tempo/tempo.yaml      monolithic Tempo 3 + metrics-generator
+loki/loki.yaml
+prometheus/           prometheus.yml, rules/trains.yml, tests/rules_test.yml
+grafana/              provisioning (datasources wired to each other) + dashboard
+docs/                 screenshots, problem log (Polish)
+```
+
+## Limitations
+
+- Timing points report actual times with ~1 minute resolution, and some small ones report
+  none. The conductor then joins the stations either side into one longer `ride`.
+- A train whose last timing point never reports an actual time keeps its trace open. The
+  timetable root span is still there, so nothing is "missing".
+- Delay causes are attached only when traffic control records them, often after the train
+  has passed. A cause recorded after its stop was sent is not added later.
+- Digitraffic publishes delay cause names only in Finnish. The 15 main categories are
+  translated in the conductor, and the detailed cause stays in Finnish (`cause.detail`).
+
+## Problems and fixes
+
+Everything that went wrong while building this, and why: [docs/dziennik-problemow.md](docs/dziennik-problemow.md) (Polish).
+
+## Data and licence
+
+Train data: **Fintraffic / [digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**.
+Requests carry the `Digitraffic-User: trainspotting-portfolio` header, as Digitraffic asks.
+Station coordinates come from the same API's station metadata.
+
+Code and configuration: [MIT](./LICENSE).
