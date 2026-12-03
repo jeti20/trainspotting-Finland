@@ -352,3 +352,53 @@ Przy okazji: wyjątek przy jednym pociągu (np. brakujące pole w danych) przery
 Wersja nie szła do przodu, więc następny poll trafiał na ten sam pociąg, i tak w kółko: conductor
 stałby w miejscu. Teraz taki pociąg jest pomijany z wpisem w logu i licznikiem
 `trainspotting_train_errors_total`. Test `test_one_broken_train_does_not_stop_the_poll`.
+
+## 28. Mapa trasy pokazywała tylko kawałek przejazdu
+
+**Objaw.** Dla pociągu w trasie mapa i wykres "Follow one train" kończyły się gdzieś w połowie,
+a trace otwarty po ID miał wszystkie stacje.
+
+**Przyczyna.** Spany pociągu w trasie leżą w wielu blokach Tempo (conductor dosyła je przez
+całą podróż). Wyszukiwanie TraceQL nie skleja części trace'a z różnych bloków: zostawia tę,
+w której jest najwięcej trafień. Do tego `limit: 1` kończył szukanie na pierwszym bloku.
+
+**Rozwiązanie.** `| by(resource.service.name)`: każda stacja to osobny spanset, więc wracają
+części ze wszystkich bloków. Limit 100. Sprawdzone na ok. 20 pociągach (dalekobieżne,
+podmiejskie, linia okrężna): liczba spanów z wyszukiwania = liczba spanów z trace'a po ID.
+
+## 29. Warstwa mapy z pozycją pociągu nic nie rysowała
+
+**Objaw.** Ramka z pozycją (lat, lon, km/h) była poprawna w danych panelu, ale niebieski
+kwadrat się nie pojawiał. Bez błędów w konsoli.
+
+**Przyczyna** (z kodu geomapy w Grafanie 13.2):
+- `filterData` warstwy działa tylko wtedy, gdy jego tekst jest refId któregoś *zapytania*.
+  RefId zrobiony przez transformację (`joinByField-now_latitude-...`) nie jest, więc filtr
+  był po cichu pomijany i warstwa dostawała wszystkie ramki;
+- warstwa markerów rysuje tylko **pierwszą** ramkę (`break` w pętli), a pierwsza była ramka
+  trasy z Tempo, bez pól `lat`/`lon`.
+
+Na głównej mapie zadziałało przypadkiem, bo kolejność ramek była inna.
+
+**Rozwiązanie.** Jedno zapytanie zamiast trzech: `label_replace(...)` dokleja etykietę
+`coord` (lat / lon / km/h), potem `labelsToFields` + `merge` składają jedną ramkę. Zapytanie
+ma refId `/now/` (na głównej mapie `/trains/`). Filtr warstwy sprawdza, czy taki refId
+istnieje, a potem dopasowuje ramki tym tekstem jako regexem, więc łapie też ramkę po merge
+(`merge-/now/-/now/-...`). Ten sam układ na obu mapach.
+
+## 30. Czy kwadraty są tam, gdzie naprawdę jest pociąg?
+
+Sprawdzone 3.12.2026 dwoma skryptami (wyniki w README, sekcja *Are the train positions right?*):
+- pozycja GPS vs odcinek rozkładu między ostatnim minionym a następnym punktem: 41/41 w
+  promieniu 2,2 km (mediana 0,2 km);
+- vs junat.net (inna mapa na żywo): 15/15 pozycji zgodnych z ich "next stop", opóźnienia 11/13
+  w granicy minuty. Różnice to pociągi stojące na stacji: jedni liczą spóźniony przyjazd,
+  drudzy odjazd o czasie.
+
+GPS ma ok. 2/3 jadących pociągów pasażerskich. Pociągi podmiejskie na junat.net nie mają
+numerów, więc tych nie dało się porównać.
+
+Pomysł z InfluxDB (jak w "Projekt Poznan") rozważony i odrzucony: problem był w konfiguracji
+geomapy, nie w Prometheusie. Prometheus trzyma tylko ostatnią pozycję jako wartość gauge'a
+(etykiety: pociąg, kategoria, trace_id), więc liczba serii jest stała.
+

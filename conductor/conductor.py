@@ -43,6 +43,8 @@ ANNOUNCE_WINDOW_S = 15 * 60
 # How often the full live-train list is re-read to correct "running" (trains that
 # finished while the conductor was down never send it a final update).
 REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "900"))
+# GPS fixes older than this are not shown as "where the train is now".
+LOCATION_MAX_AGE_S = 300
 METRICS_PORT = int(os.environ.get("METRICS_PORT", "9464"))
 
 # A stop counts as late (span status ERROR) from this many minutes - the
@@ -455,15 +457,20 @@ class Metrics:
     def __init__(self, stations):
         self.stations = stations
         self.lock = threading.Lock()
-        self.counters = {"polls": 0, "poll_errors": 0, "train_errors": 0, "spans": 0, "announcements": 0}
+        self.counters = {"polls": 0, "poll_errors": 0, "train_errors": 0, "location_errors": 0, "spans": 0, "announcements": 0}
         self.causes = collections.Counter()   # delay cause category -> recent stops with it
         self.running = collections.Counter()  # train category -> trains on the move now
+        self.positions = []                   # trains on the move with a recent GPS fix
         self.last_success = 0.0
 
     def add(self, **inc):
         with self.lock:
             for key, value in inc.items():
                 self.counters[key] += value
+
+    def set_positions(self, positions):
+        with self.lock:
+            self.positions = list(positions)
 
     def set_trains(self, running, causes):
         with self.lock:
@@ -483,7 +490,9 @@ class Metrics:
                 f'passenger="{str(st.get("passenger", False)).lower()}",country="{esc(st.get("country", ""))}"}} 1')
         with self.lock:
             counters, last = dict(self.counters), self.last_success
-            causes, running = dict(self.causes), dict(self.running)
+            causes, running, positions = dict(self.causes), dict(self.running), list(self.positions)
+        # if fetching locations keeps failing, old positions disappear instead of freezing on the map
+        positions = [p for p in positions if time.time() - p["ts"] <= LOCATION_MAX_AGE_S]
         out += ["# HELP trainspotting_trains_running Trains on the move right now (Digitraffic runningCurrently).",
                 "# TYPE trainspotting_trains_running gauge"]
         out += [f'trainspotting_trains_running{{train_category="{esc(cat)}"}} {running.get(cat, 0)}'
@@ -491,8 +500,20 @@ class Metrics:
         out += ["# HELP trainspotting_delay_causes_recent Stops with an official delay cause, trains of today and yesterday.",
                 "# TYPE trainspotting_delay_causes_recent gauge"]
         out += [f'trainspotting_delay_causes_recent{{category="{esc(cat)}"}} {n}' for cat, n in sorted(causes.items())]
+        # One series per train; the position is in the value, never in a label, so a
+        # moving train does not create a new series on every poll.
+        for name, field, help_ in (
+                ("latitude", "lat", "Latest GPS latitude of a train on the move."),
+                ("longitude", "lon", "Latest GPS longitude of a train on the move."),
+                ("speed_kmh", "speed", "Speed at the latest GPS fix, km/h."),
+                ("delay_minutes", "delay", "Minutes late at the latest timing point the train passed."),
+                ("location_timestamp_seconds", "ts", "Time of the latest GPS fix.")):
+            out += [f"# HELP trainspotting_train_{name} {help_}", f"# TYPE trainspotting_train_{name} gauge"]
+            out += [f'trainspotting_train_{name}{{train="{esc(p["train"])}",train_category="{esc(p["category"])}",'
+                    f'trace_id="{p["trace_id"]}"}} {p[field]}' for p in positions]
         for key, help_ in (("polls", "Digitraffic polls"), ("poll_errors", "Failed polls"),
                            ("train_errors", "Trains skipped because their data could not be processed"),
+                           ("location_errors", "Failed GPS location fetches"),
                            ("spans", "Spans sent to Alloy"), ("announcements", "Announcements sent to Alloy")):
             out += [f"# HELP trainspotting_{key}_total {help_}.", f"# TYPE trainspotting_{key}_total counter",
                     f"trainspotting_{key}_total {counters[key]}"]
@@ -562,7 +583,7 @@ def poll_once(state, stations, causes, metrics=None):
         key = f"{train['departureDate']}/{train['trainNumber']}"
         entry = state["trains"].setdefault(key, {})
         try:
-            update_train_info(entry, train)
+            update_train_info(entry, train, stations)
             process_train(train, entry, stations, causes, batch)
         except Exception:  # one odd train must not stop every poll after it
             log.exception("skipping train %s", key)
@@ -582,14 +603,21 @@ def poll_once(state, stations, causes, metrics=None):
     return state
 
 
-def update_train_info(entry, train):
-    """What the dashboard counts per train: is it running, and its delay causes so far.
+def update_train_info(entry, train, stations=None):
+    """What the dashboard shows per train: is it running, its name, its delay at the
+    latest timing point, and its delay causes so far.
 
     Traffic control often records a cause after the train has passed, so causes are
     counted from the train's current rows, not from the spans already sent.
     """
+    rows = train.get("timeTableRows", [])
     entry["running"] = bool(train.get("runningCurrently"))
     entry["category"] = train["trainCategory"]
+    if rows and stations is not None:
+        route = f"{station_name(stations, rows[0]['stationShortCode'])} → {station_name(stations, rows[-1]['stationShortCode'])}"
+        entry["name"] = f"{train_label(train)} {route}"
+    passed = [r for r in rows if "actualTime" in r]
+    entry["delay"] = passed[-1].get("differenceInMinutes", 0) if passed else 0
     entry["causes"] = dict(collections.Counter(
         CAUSES_EN.get(c.get("categoryCode", ""), "Unknown")
         for row in train.get("timeTableRows", []) for c in row.get("causes") or []))
@@ -604,7 +632,7 @@ def publish_train_info(state, metrics):
         causes=sum((collections.Counter(v.get("causes", {})) for v in recent), collections.Counter()))
 
 
-def refresh_train_info(state, metrics, trains=None):
+def refresh_train_info(state, metrics, trains=None, stations=None):
     """Re-read running/causes for every current train (no spans are sent).
 
     A train that finished while the conductor was down drops out of the API
@@ -616,8 +644,26 @@ def refresh_train_info(state, metrics, trains=None):
     for train in trains:
         if train["trainCategory"] in CATEGORIES:
             key = f"{train['departureDate']}/{train['trainNumber']}"
-            update_train_info(state["trains"].setdefault(key, {}), train)
+            update_train_info(state["trains"].setdefault(key, {}), train, stations)
     publish_train_info(state, metrics)
+
+
+def train_positions(state, locations, now_s):
+    """GPS fixes (/train-locations/latest) of the trains we follow that are on the move."""
+    out = []
+    for loc in locations:
+        key = f"{loc['departureDate']}/{loc['trainNumber']}"
+        entry = state["trains"].get(key)
+        if not entry or not entry.get("running") or "name" not in entry:
+            continue
+        ts = datetime.fromisoformat(loc["timestamp"].replace("Z", "+00:00")).timestamp()
+        if now_s - ts > LOCATION_MAX_AGE_S:
+            continue
+        lon, lat = loc["location"]["coordinates"]
+        out.append({"train": entry["name"], "category": entry["category"], "trace_id": hex_id(key),
+                    "lat": round(lat, 5), "lon": round(lon, 5), "speed": loc.get("speed", 0),
+                    "delay": entry.get("delay", 0), "ts": int(ts)})
+    return out
 
 
 def main():
@@ -631,7 +677,7 @@ def main():
     while True:
         if time.time() - last_refresh >= REFRESH_SECONDS:
             try:
-                refresh_train_info(state, metrics)
+                refresh_train_info(state, metrics, stations=stations)
                 last_refresh = time.time()
             except Exception:
                 log.exception("could not refresh train info, continuing")
@@ -643,6 +689,11 @@ def main():
         except Exception:  # keep running through API or collector hiccups
             metrics.add(poll_errors=1)
             log.exception("poll failed, retrying in %ds", POLL)
+        try:  # where the trains are now: a separate call, so a failure here never stops the traces
+            metrics.set_positions(train_positions(state, get_json("/train-locations/latest"), time.time()))
+        except Exception:
+            metrics.add(location_errors=1)
+            log.exception("could not fetch train locations")
         time.sleep(POLL)
 
 

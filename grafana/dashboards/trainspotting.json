@@ -45,7 +45,7 @@
       "title": "",
       "options": {
         "mode": "markdown",
-        "content": "### Every train in Finland is a **request**. Every station is a **microservice**. Being late is a **span**.\n\nLive data from the Finnish railway, watched with the tools normally used for software: **traces** (Grafana Tempo),\n**metrics** (Prometheus) and **logs** (Loki). Every train is followed from its first to its last station.\n\n**How to read this page**\n- **Late** means 3+ minutes for commuter trains and 5+ minutes for long-distance trains (the Finnish rule).\n- **Map:** the coloured circles are **passenger stations**, not trains. The colour says how many of the trains that\n  arrived there were late: 🟢 under 10 % · 🟡 10-30 % · 🟠 30-50 % · 🔴 half or more. The small grey dots are **points\n  on the track** a train passed (stations, junctions, sidings). Nobody drew the rail lines: they appear wherever trains have been.\n  **Faint circles** are passenger stations where no train stopped in the selected time range.\n- **Delay chart:** brighter = more trains were that late at that moment. Each blue dot is one real train: click it.\n- **Bottom of the page:** one train's whole trip as a trace. Pick a train in the **Train** menu at the top or in the table.\n- **[Follow one train →](/d/trainspotting-journey)** the same trace as a delay chart, a route map and a station-by-station table.\n\n*Source of train data: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted by this project into traces, metrics and logs; not endorsed by Fintraffic.*\n"
+        "content": "### Every train in Finland is a **request**. Every station is a **microservice**. Being late is a **span**.\n\nLive data from the Finnish railway, watched with the tools normally used for software: **traces** (Grafana Tempo),\n**metrics** (Prometheus) and **logs** (Loki). Every train is followed from its first to its last station.\n\n**How to read this page**\n- **Late** means 3+ minutes for commuter trains and 5+ minutes for long-distance trains (the Finnish rule).\n- **Map:** the **squares are trains** on the move right now (GPS, every 30 s), coloured by minutes late: green under 3 · orange 3-9 · red 10+. Hover one and click its name to follow it.\n  The coloured circles are **passenger stations**. The colour says how many of the trains that\n  arrived there were late: 🟢 under 10 % · 🟡 10-30 % · 🟠 30-50 % · 🔴 half or more. The small grey dots are **points\n  on the track** a train passed (stations, junctions, sidings). Nobody drew the rail lines: they appear wherever trains have been.\n  **Faint circles** are passenger stations where no train stopped in the selected time range.\n- **Delay chart:** brighter = more trains were that late at that moment. Each blue dot is one real train: click it.\n- **Bottom of the page:** one train's whole trip as a trace. Pick a train in the **Train** menu at the top or in the table.\n- **[Follow one train →](/d/trainspotting-journey)** the same trace as a delay chart, a route map and a station-by-station table.\n\n*Source of train data: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted by this project into traces, metrics and logs; not endorsed by Fintraffic.*\n"
       },
       "transparent": true,
       "id": 1,
@@ -383,8 +383,8 @@
     },
     {
       "type": "geomap",
-      "title": "Stations: how many trains arrived late",
-      "description": "Nobody drew this map. The small grey dots are every station and timing point that reported a train in the selected time range: Tempo turned the trains' spans into metrics, and those dots line up into Finland's railway lines. The coloured circles are passenger stations, coloured by the share of trains that arrived late (green none, red most). The faint circles are passenger stations where no train stopped in the selected time range; this is the only layer that does not come from traces (Digitraffic's station list, exposed by the conductor as trainspotting_station_info).",
+      "title": "Trains right now, and stations where trains arrive late",
+      "description": "Squares: trains on the move right now, at their latest GPS position (Digitraffic train-locations, read every 30 s), coloured by minutes late at the last timing point: green under 3, orange 3-9, red 10 or more. Hover for the train, click its name to follow it. Not every train sends GPS, so a few running trains have no square. This layer comes from the conductor's metrics, not from traces.\n\nNobody drew this map. The small grey dots are every station and timing point that reported a train in the selected time range: Tempo turned the trains' spans into metrics, and those dots line up into Finland's railway lines. The coloured circles are passenger stations, coloured by the share of trains that arrived late (green none, red most). The faint circles are passenger stations where no train stopped in the selected time range; this is the only layer that does not come from traces (Digitraffic's station list, exposed by the conductor as trainspotting_station_info).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -422,9 +422,38 @@
           "instant": true,
           "range": false,
           "expr": "(sum by (service, station_lat, station_lon) (increase(traces_spanmetrics_calls_total{span_name=\"stop\", status_code=\"STATUS_CODE_ERROR\"}[$__range])) or 0 * sum by (service, station_lat, station_lon) (increase(traces_spanmetrics_calls_total{span_name=\"stop\"}[$__range]))) / (sum by (service, station_lat, station_lon) (increase(traces_spanmetrics_calls_total{span_name=\"stop\"}[$__range])) > 0)"
+        },
+        {
+          "refId": "/trains/",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (train, train_category, trace_id, coord) (label_replace(trainspotting_train_latitude, \"coord\", \"lat\", \"\", \"\") or label_replace(trainspotting_train_longitude, \"coord\", \"lon\", \"\", \"\") or label_replace(trainspotting_train_delay_minutes, \"coord\", \"minutes late\", \"\", \"\") or label_replace(trainspotting_train_speed_kmh, \"coord\", \"km/h\", \"\", \"\"))",
+          "instant": true,
+          "format": "time_series"
         }
       ],
       "transformations": [
+        {
+          "id": "labelsToFields",
+          "filter": {
+            "id": "byRefId",
+            "options": "/trains/"
+          },
+          "options": {
+            "mode": "columns",
+            "valueLabel": "coord"
+          }
+        },
+        {
+          "id": "merge",
+          "filter": {
+            "id": "byRefId",
+            "options": "/trains/"
+          },
+          "options": {}
+        },
         {
           "id": "organize",
           "options": {
@@ -449,7 +478,8 @@
               "station_lat 1": "lat",
               "station_lon 1": "lon",
               "station_code": "code",
-              "station_code 1": "code"
+              "station_code 1": "code",
+              "train_category": "category"
             }
           }
         },
@@ -507,6 +537,81 @@
               {
                 "id": "unit",
                 "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "minutes late"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#73BF69",
+                      "value": null
+                    },
+                    {
+                      "color": "#FF9830",
+                      "value": 3
+                    },
+                    {
+                      "color": "#F2495C",
+                      "value": 10
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "train"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Follow this train",
+                    "url": "/d/trainspotting-journey/?${__url_time_range}&var-train=${__data.fields.trace_id}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "lat"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "lon"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
               }
             ]
           }
@@ -627,6 +732,37 @@
                 "opacity": 0.85,
                 "symbol": {
                   "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "Trains right now (minutes late)",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "/trains/"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "fixed": 10
+                },
+                "color": {
+                  "field": "minutes late",
+                  "fixed": "#5794F2"
+                },
+                "opacity": 1,
+                "symbol": {
+                  "fixed": "img/icons/marker/square.svg",
                   "mode": "fixed"
                 }
               }

@@ -4,9 +4,11 @@ Run: python -m unittest discover -s conductor/tests
 """
 
 import copy
+import datetime
 import json
 import pathlib
 import sys
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).parent
@@ -243,6 +245,50 @@ class IncrementalTest(unittest.TestCase):
         self.assertEqual(state["version"], TRAIN["version"])
         self.assertGreater(len(sent[-1]), 40)               # the good train's spans still went out
 
+
+
+class PositionTest(unittest.TestCase):
+    def setUp(self):
+        self.key = f"{TRAIN['departureDate']}/{TRAIN['trainNumber']}"
+        self.entry = {}
+        c.update_train_info(self.entry, TRAIN, STATIONS)
+        self.entry["running"] = True
+        self.now = 1_800_000_000
+
+    def loc(self, number=None, age=10, coords=(25.123456, 61.987654)):
+        ts = datetime.datetime.fromtimestamp(self.now - age, datetime.timezone.utc)
+        return {"trainNumber": number or TRAIN["trainNumber"], "departureDate": TRAIN["departureDate"],
+                "timestamp": ts.strftime("%Y-%m-%dT%H:%M:%S.000Z"), "speed": 87,
+                "location": {"type": "Point", "coordinates": list(coords)}}
+
+    def test_name_and_delay_from_latest_timing_point(self):
+        self.assertEqual(self.entry["name"], "IC 148 Pieksämäki → Tampere")
+        self.assertEqual(self.entry["delay"], 6)   # arrived in Tampere 6 min late
+
+    def test_position_of_a_running_train(self):
+        state = {"trains": {self.key: self.entry}}
+        [p] = c.train_positions(state, [self.loc(), self.loc(number=1)], self.now)  # train 1 is not followed
+        self.assertEqual((p["lat"], p["lon"]), (61.98765, 25.12346))              # GeoJSON order is lon, lat
+        self.assertEqual(p["trace_id"], c.hex_id(self.key))
+        self.assertEqual((p["speed"], p["delay"], p["train"]), (87, 6, "IC 148 Pieksämäki → Tampere"))
+
+    def test_stale_fix_and_finished_train_are_left_out(self):
+        state = {"trains": {self.key: self.entry}}
+        self.assertEqual(c.train_positions(state, [self.loc(age=c.LOCATION_MAX_AGE_S + 1)], self.now), [])
+        self.entry["running"] = False
+        self.assertEqual(c.train_positions(state, [self.loc()], self.now), [])
+
+    def test_position_metrics_keep_coordinates_out_of_labels(self):
+        m = c.Metrics({})
+        state = {"trains": {self.key: self.entry}}
+        m.set_positions(c.train_positions(state, [self.loc()], time.time()))
+        text = m.render()
+        labels = f'{{train="IC 148 Pieksämäki → Tampere",train_category="Long-distance",trace_id="{c.hex_id(self.key)}"}}'
+        self.assertIn(f"trainspotting_train_latitude{labels} 61.98765\n", text)
+        self.assertIn(f"trainspotting_train_longitude{labels} 25.12346\n", text)
+        self.assertIn(f"trainspotting_train_delay_minutes{labels} 6\n", text)
+        m.set_positions([dict(p, ts=0) for p in m.positions])  # fetching failed for a long time
+        self.assertNotIn("trainspotting_train_latitude{", m.render())
 
 
 class MetricsTest(unittest.TestCase):

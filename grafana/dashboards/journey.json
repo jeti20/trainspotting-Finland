@@ -76,7 +76,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "### Follow one train, station by station\n\nPick a train in the **Train** menu above. Everything on this page is **one trace** from Grafana Tempo,\nshown four ways: a delay chart, a map, a table and the raw trace.\n\n| In the trace | Means |\n|---|---|\n| **top bar** (service *VR*) | the timetable: from departure to the **planned** arrival |\n| **ride** | travelling from one point to the next |\n| **stop** | standing at a passenger station (**red** = arrived late) |\n| **pass** | passing a station or junction without stopping |\n| **late** | from the scheduled to the actual arrival: its length **is** the delay |\n\nThe text next to each bar says it in words, e.g. *\"Stopped 2 min at Tampere (track 3), 6 min late\"*.\nA late train's bars run past the end of the timetable bar. [← All trains](/d/trainspotting) · [Source code](https://github.com/jeti20/trainspotting-Finland)\n\n*Source of train data: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted by this project into traces, metrics and logs; not endorsed by Fintraffic.*\n"
+        "content": "### Follow one train, station by station\n\nPick a train in the **Train** menu above. Everything on this page is **one trace** from Grafana Tempo,\nshown four ways: a delay chart, a map, a table and the raw trace.\n\n| In the trace | Means |\n|---|---|\n| **top bar** (service *VR*) | the timetable: from departure to the **planned** arrival |\n| **ride** | travelling from one point to the next |\n| **stop** | standing at a passenger station (**red** = arrived late) |\n| **pass** | passing a station or junction without stopping |\n| **late** | from the scheduled to the actual arrival: its length **is** the delay |\n\nOn the map, the **blue square** is where the train is right now (GPS, every 30 s). The text next to each bar says it in words, e.g. *\"Stopped 2 min at Tampere (track 3), 6 min late\"*.\nA late train's bars run past the end of the timetable bar. [← All trains](/d/trainspotting) · [Source code](https://github.com/jeti20/trainspotting-Finland)\n\n*Source of train data: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted by this project into traces, metrics and logs; not endorsed by Fintraffic.*\n"
       },
       "transparent": true
     },
@@ -98,9 +98,9 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | by(resource.service.name) | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
         }
       ],
       "transformations": [
@@ -186,9 +186,9 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | by(resource.service.name) | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
         }
       ],
       "transformations": [
@@ -274,9 +274,9 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && name = \"stop\" } | select(resource.service.name)"
+          "query": "{ trace:id = \"$train\" && name = \"stop\" } | by(resource.service.name) | select(resource.service.name)"
         }
       ],
       "transformations": [
@@ -350,9 +350,9 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && name = \"stop\" && status = error } | select(resource.service.name)"
+          "query": "{ trace:id = \"$train\" && name = \"stop\" && status = error } | by(resource.service.name) | select(resource.service.name)"
         }
       ],
       "transformations": [
@@ -430,9 +430,9 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | by(resource.service.name) | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
         }
       ],
       "transformations": [
@@ -534,10 +534,10 @@
       "type": "geomap",
       "id": 7,
       "title": "The route so far",
-      "description": "Every station and junction the train has reached, joined in order. Colour = minutes late on arrival (same colours as the chart above). Bigger dots are passenger stops.",
+      "description": "Every station and junction the train has reached, joined in order. Colour = minutes late on arrival (same colours as the chart above). The blue square is where the train is right now (latest GPS fix, read every 30 s); it is missing when the train has arrived or sends no GPS.",
       "datasource": {
-        "type": "tempo",
-        "uid": "tempo"
+        "type": "datasource",
+        "uid": "-- Mixed --"
       },
       "targets": [
         {
@@ -548,9 +548,19 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | by(resource.service.name) | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+        },
+        {
+          "refId": "/now/",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "instant": true,
+          "format": "time_series",
+          "expr": "max by (train, trace_id, coord) (label_replace(trainspotting_train_latitude{trace_id=\"$train\"}, \"coord\", \"lat\", \"\", \"\") or label_replace(trainspotting_train_longitude{trace_id=\"$train\"}, \"coord\", \"lon\", \"\", \"\") or label_replace(trainspotting_train_speed_kmh{trace_id=\"$train\"}, \"coord\", \"km/h\", \"\", \"\"))"
         }
       ],
       "transformations": [
@@ -563,10 +573,18 @@
                 "desc": false
               }
             ]
+          },
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
           }
         },
         {
           "id": "convertFieldType",
+          "filter": {
+            "id": "byRefId",
+            "options": "A"
+          },
           "options": {
             "conversions": [
               {
@@ -579,6 +597,25 @@
               }
             ]
           }
+        },
+        {
+          "id": "labelsToFields",
+          "filter": {
+            "id": "byRefId",
+            "options": "/now/"
+          },
+          "options": {
+            "mode": "columns",
+            "valueLabel": "coord"
+          }
+        },
+        {
+          "id": "merge",
+          "filter": {
+            "id": "byRefId",
+            "options": "/now/"
+          },
+          "options": {}
         }
       ],
       "gridPos": {
@@ -614,6 +651,10 @@
             "type": "route",
             "name": "Route",
             "tooltip": false,
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
             "location": {
               "mode": "coords",
               "latitude": "station.lat",
@@ -637,6 +678,10 @@
             "type": "markers",
             "name": "Stations",
             "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
             "location": {
               "mode": "coords",
               "latitude": "station.lat",
@@ -655,6 +700,36 @@
                 "opacity": 0.9,
                 "symbol": {
                   "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "Right now",
+            "tooltip": true,
+            "filterData": {
+              "id": "byRefId",
+              "options": "/now/"
+            },
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "fixed": 13
+                },
+                "color": {
+                  "fixed": "#5794F2"
+                },
+                "opacity": 1,
+                "symbol": {
+                  "fixed": "img/icons/marker/square.svg",
                   "mode": "fixed"
                 }
               }
@@ -689,7 +764,32 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "lat"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "lon"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -710,9 +810,9 @@
           },
           "queryType": "traceql",
           "tableType": "spans",
-          "limit": 1,
+          "limit": 100,
           "spss": 1000,
-          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | by(resource.service.name) | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
         }
       ],
       "transformations": [
@@ -738,7 +838,8 @@
               "name": true,
               "duration": true,
               "station.lat": true,
-              "station.lon": true
+              "station.lon": true,
+              "by(resource.service.name)": true
             },
             "indexByName": {
               "Start time": 0,

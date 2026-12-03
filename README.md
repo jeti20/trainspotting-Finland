@@ -25,6 +25,8 @@ OpenTelemetry traces. Nothing in the stack knows it is looking at trains, and it
 - **Exemplars** take you from a delay histogram to the exact train.
 - **TraceQL** answers railway questions, such as which stretch of track trains lose the most time on.
 - **Logs** in Loki work as station announcements, and each one opens its train's trace.
+- **Where every train is right now** (GPS, every 30 s) sits on the same map as squares. The
+  coordinates are Prometheus gauge *values*, not labels, so a moving train adds no new series.
 
 ![Dashboard](docs/img/dashboard.png)
 
@@ -72,8 +74,30 @@ A second dashboard, **Trainspotting - follow one train**, takes one trace and sh
 ways: how late the train was at each point (bar chart), the route on a map, a station-by-station
 table and the raw trace, plus the train's station announcements from Loki. All of it comes from
 TraceQL queries over a single trace (`{ trace:id = "$train" && (name = "stop" || name = "pass") }
-| select(...)`), so the map and the chart need no other data source. Open it from the
-**Follow one train** link, or click a train in the *Trains that arrived 5+ minutes late* table.
+| by(resource.service.name) | select(...)`), so the map and the chart need no other data source.
+The only addition is a blue square on the map: the train's latest GPS position from Prometheus.
+Open it from the **Follow one train** link, or click a train in the *Trains that arrived 5+
+minutes late* table.
+
+Why `by(resource.service.name)`: a train that is still running has its spans spread over many
+Tempo blocks, and search returns only the part of the trace from one block (the one with the
+most matches). Grouping by station makes every station its own result, so nothing goes missing.
+Checked against the same traces fetched by ID: same number of spans.
+
+## Are the train positions right?
+
+The squares come from Digitraffic's `/train-locations/latest` (the trains' own GPS), checked
+twice on 3 Dec 2026:
+
+- **Against the timetable:** every train with a position (41 of 41) was within 2.2 km of the
+  straight line between the last timing point it passed and the next one (median 0.2 km).
+- **Against [junat.net](https://www.junat.net/trains/live-map)**, a separate live train map:
+  15 of 15 positions lay between the previous stop and the "next stop" it shows, and 11 of 13
+  delays agreed within a minute. The two that did not were trains standing at a station: one
+  side counted the late arrival, the other the on-time departure.
+
+Not every train sends GPS: about two thirds of the passenger trains running at the time had a
+fix. A train without one has no square, and its trace still shows the last station it reached.
 
 ## What's on the dashboard
 
@@ -81,7 +105,7 @@ TraceQL queries over a single trace (`{ trace:id = "$train" && (name = "stop" ||
 |---|---|---|
 | *How to read this page* | text | what the colours and dots mean, and what counts as late, in plain language |
 | Headline numbers | Prometheus (recording rules on span metrics + conductor) | trains on the move right now, arrivals and late arrivals in the last hour, share on time per category |
-| *Stations: how many trains arrived late* | Prometheus, geomap, 3 layers | grey dots: every point on the track a train passed, which together draw the rail lines. Coloured circles: passenger stations by share of late arrivals. Faint circles: passenger stations where no train stopped in the period (the only layer not from traces: Digitraffic's station list as `trainspotting_station_info`). Coordinates are resource attributes that go into span metrics as labels (`station_lat`, `station_lon`) |
+| *Trains right now, and stations where trains arrive late* | Prometheus, geomap, 4 layers | squares: every passenger train with a GPS fix from the last 5 minutes, coloured by minutes late; hover for speed and a link to **Follow one train**. Grey dots: every point on the track a train passed, which together draw the rail lines. Coloured circles: passenger stations by share of late arrivals. Faint circles: passenger stations where no train stopped in the period (the only layer not from traces: Digitraffic's station list as `trainspotting_station_info`). Coordinates are resource attributes that go into span metrics as labels (`station_lat`, `station_lon`) |
 | *How late were late trains?* | Prometheus heatmap + **exemplars** | delay distribution over time; each blue dot is a real train, and clicking it opens its trace |
 | *Where do trains lose time?* | **TraceQL metrics** | stretches of track where trains added the most minutes of delay |
 | *Trains that arrived 5+ minutes late* | **TraceQL search** (spans table) | train, route, station, minutes late; click a train to show it below |
@@ -204,7 +228,7 @@ To trace freight trains as well: `TRAIN_CATEGORIES=Long-distance,Commuter,Cargo`
 ### Checks (also in CI)
 
 ```bash
-docker compose run --rm conductor-test   # 24 unit tests on a real train (IC 148 Pieksämäki → Tampere)
+docker compose run --rm conductor-test   # 28 unit tests on a real train (IC 148 Pieksämäki → Tampere)
 docker compose run --rm promtool         # Prometheus config + rules
 docker compose run --rm promtool-test    # recording rule unit tests
 docker compose run --rm alloy-validate
