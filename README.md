@@ -84,6 +84,34 @@ Tempo blocks, and search returns only the part of the trace from one block (the 
 most matches). Grouping by station makes every station its own result, so nothing goes missing.
 Checked against the same traces fetched by ID: same number of spans.
 
+### Walkthrough: from a late train to its whole trip
+
+**Video (1 min, no sound):** [docs/video/follow-one-train.mp4](docs/video/follow-one-train.mp4),
+the three steps below in one take. Recorded on 3 Dec 2026 with the night train PYO 274
+Kemijärvi → Helsinki, which was 7 minutes late at Maksniemi.
+
+**1. Find a late train and follow it.** On *Trainspotting - Finland's railway, traced*, scroll
+to *Trains that arrived 5+ minutes late*, click the train and pick **Follow this train**. The
+**Follow one train** dashboard opens with that train already chosen and the same time range.
+
+![From the late trains table to Follow one train](docs/img/late-train-to-follow.gif)
+
+**2. Read the trip.** The headline numbers (delay now, worst delay, stops, late arrivals), the
+delay at every point along the way (hover a bar for the station and minutes), the route on the
+map with the blue GPS square at the end, and the station-by-station table.
+
+![Delay chart, route map and station-by-station table](docs/img/follow-one-train-tour.gif)
+
+**3. Go down to the raw data.** The station announcements Loki has for this train, then the
+trace itself. Click a span, here the 51-minute stop at Rovaniemi, to see every attribute:
+delay, track, train category, station code and coordinates.
+
+![Station announcements and the raw trace](docs/img/follow-one-train-trace.gif)
+
+To record it again after changing the dashboards: `python scripts/record-demo.py "PYO 274"`
+(needs `pip install playwright && playwright install chromium`, the stack running on
+localhost:3000, and a train that is in the late trains table at the time).
+
 ## Are the train positions right?
 
 The squares come from Digitraffic's `/train-locations/latest` (the trains' own GPS), checked
