@@ -215,6 +215,34 @@ class IncrementalTest(unittest.TestCase):
         spans, _, _ = run(train)
         self.assertEqual([s["name"] for s in spans], [train["trainType"] + " 148 Pieksämäki → Tampere"])
 
+    def test_refresh_stops_trains_that_left_the_api(self):
+        running = copy.deepcopy(TRAIN)
+        running["runningCurrently"] = True
+        state = {"version": 0, "trains": {"2026-01-01/1": {"running": True, "category": "Commuter"}}}
+        m = c.Metrics({})
+        c.refresh_train_info(state, m, trains=[running])
+        key = f"{TRAIN['departureDate']}/{TRAIN['trainNumber']}"
+        self.assertFalse(state["trains"]["2026-01-01/1"]["running"])   # finished while we were down
+        self.assertTrue(state["trains"][key]["running"])
+        self.assertEqual(dict(m.running), {"Long-distance": 1})
+
+    def test_one_broken_train_does_not_stop_the_poll(self):
+        broken = copy.deepcopy(TRAIN)
+        broken["trainNumber"] = 999
+        del broken["timeTableRows"][3]["scheduledTime"]
+        sent = []
+        orig_get, orig_send = c.get_json, c.send
+        c.get_json, c.send = (lambda path: [broken, TRAIN]), sent.append
+        try:
+            m = c.Metrics({})
+            with self.assertLogs("conductor", "ERROR"):
+                state = c.poll_once({"version": 0, "trains": {}}, STATIONS, {}, m)
+        finally:
+            c.get_json, c.send = orig_get, orig_send
+        self.assertEqual(m.counters["train_errors"], 1)
+        self.assertEqual(state["version"], TRAIN["version"])
+        self.assertGreater(len(sent[-1]), 40)               # the good train's spans still went out
+
 
 
 class MetricsTest(unittest.TestCase):

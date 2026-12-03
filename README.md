@@ -204,7 +204,7 @@ To trace freight trains as well: `TRAIN_CATEGORIES=Long-distance,Commuter,Cargo`
 ### Checks (also in CI)
 
 ```bash
-docker compose run --rm conductor-test   # 20 unit tests on a real train (IC 148 Pieksämäki → Tampere)
+docker compose run --rm conductor-test   # 24 unit tests on a real train (IC 148 Pieksämäki → Tampere)
 docker compose run --rm promtool         # Prometheus config + rules
 docker compose run --rm promtool-test    # recording rule unit tests
 docker compose run --rm alloy-validate

@@ -45,7 +45,7 @@
       "title": "",
       "options": {
         "mode": "markdown",
-        "content": "### Every train in Finland is a **request**. Every station is a **microservice**. Being late is a **span**.\n\nLive data from the Finnish railway, watched with the tools normally used for software: **traces** (Grafana Tempo),\n**metrics** (Prometheus) and **logs** (Loki). Every train is followed from its first to its last station.\n\n**How to read this page**\n- **Late** means 3+ minutes for commuter trains and 5+ minutes for long-distance trains (the Finnish rule).\n- **Map:** the coloured circles are **passenger stations**, not trains. The colour says how many of the trains that\n  arrived there were late: 🟢 under 10 % · 🟡 10-30 % · 🟠 30-50 % · 🔴 half or more. The small grey dots are **points\n  on the track** a train passed (stations, junctions, sidings). Nobody drew the rail lines: they appear wherever trains have been.\n  **Faint circles** are passenger stations where no train stopped in the selected time range.\n- **Delay chart:** brighter = more trains were that late at that moment. Each blue dot is one real train: click it.\n- **Bottom of the page:** one train's whole trip as a trace. Pick a train in the **Train** menu at the top or in the table.\n- **[Follow one train →](/d/trainspotting-journey)** the same trace as a delay chart, a route map and a station-by-station table."
+        "content": "### Every train in Finland is a **request**. Every station is a **microservice**. Being late is a **span**.\n\nLive data from the Finnish railway, watched with the tools normally used for software: **traces** (Grafana Tempo),\n**metrics** (Prometheus) and **logs** (Loki). Every train is followed from its first to its last station.\n\n**How to read this page**\n- **Late** means 3+ minutes for commuter trains and 5+ minutes for long-distance trains (the Finnish rule).\n- **Map:** the coloured circles are **passenger stations**, not trains. The colour says how many of the trains that\n  arrived there were late: 🟢 under 10 % · 🟡 10-30 % · 🟠 30-50 % · 🔴 half or more. The small grey dots are **points\n  on the track** a train passed (stations, junctions, sidings). Nobody drew the rail lines: they appear wherever trains have been.\n  **Faint circles** are passenger stations where no train stopped in the selected time range.\n- **Delay chart:** brighter = more trains were that late at that moment. Each blue dot is one real train: click it.\n- **Bottom of the page:** one train's whole trip as a trace. Pick a train in the **Train** menu at the top or in the table.\n- **[Follow one train →](/d/trainspotting-journey)** the same trace as a delay chart, a route map and a station-by-station table.\n\n*Source of train data: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted by this project into traces, metrics and logs; not endorsed by Fintraffic.*\n"
       },
       "transparent": true,
       "id": 1,
@@ -53,7 +53,7 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 9
+        "h": 10
       }
     },
     {
@@ -112,7 +112,7 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 10,
         "w": 5,
         "h": 4
       }
@@ -173,7 +173,7 @@
       "id": 3,
       "gridPos": {
         "x": 5,
-        "y": 9,
+        "y": 10,
         "w": 5,
         "h": 4
       }
@@ -238,7 +238,7 @@
       "id": 4,
       "gridPos": {
         "x": 10,
-        "y": 9,
+        "y": 10,
         "w": 5,
         "h": 4
       }
@@ -307,7 +307,7 @@
       "id": 5,
       "gridPos": {
         "x": 15,
-        "y": 9,
+        "y": 10,
         "w": 5,
         "h": 4
       }
@@ -376,7 +376,7 @@
       "id": 6,
       "gridPos": {
         "x": 20,
-        "y": 9,
+        "y": 10,
         "w": 4,
         "h": 4
       }
@@ -637,7 +637,7 @@
       "id": 7,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 14,
         "w": 12,
         "h": 26
       }
@@ -709,7 +709,7 @@
       "id": 8,
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 14,
         "w": 12,
         "h": 13
       }
@@ -780,7 +780,7 @@
       "id": 9,
       "gridPos": {
         "x": 12,
-        "y": 26,
+        "y": 27,
         "w": 12,
         "h": 13
       }
@@ -918,7 +918,7 @@
       "id": 10,
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 40,
         "w": 12,
         "h": 12
       }
@@ -955,7 +955,7 @@
       "id": 11,
       "gridPos": {
         "x": 12,
-        "y": 39,
+        "y": 40,
         "w": 12,
         "h": 12
       }
@@ -1011,7 +1011,7 @@
       "id": 12,
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 52,
         "w": 8,
         "h": 11
       }
@@ -1075,7 +1075,7 @@
       "id": 13,
       "gridPos": {
         "x": 8,
-        "y": 51,
+        "y": 52,
         "w": 8,
         "h": 11
       }
@@ -1139,7 +1139,7 @@
       "id": 14,
       "gridPos": {
         "x": 16,
-        "y": 51,
+        "y": 52,
         "w": 8,
         "h": 11
       }
@@ -1203,7 +1203,7 @@
       "id": 15,
       "gridPos": {
         "x": 0,
-        "y": 62,
+        "y": 63,
         "w": 8,
         "h": 11
       }
@@ -1274,7 +1274,7 @@
       "id": 16,
       "gridPos": {
         "x": 8,
-        "y": 62,
+        "y": 63,
         "w": 8,
         "h": 11
       }
@@ -1337,7 +1337,7 @@
       "id": 17,
       "gridPos": {
         "x": 16,
-        "y": 62,
+        "y": 63,
         "w": 8,
         "h": 11
       }
@@ -1364,7 +1364,7 @@
       "id": 18,
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 74,
         "w": 24,
         "h": 20
       },
@@ -1383,7 +1383,7 @@
       "id": 19,
       "gridPos": {
         "x": 0,
-        "y": 93,
+        "y": 94,
         "w": 24,
         "h": 1
       }
@@ -1452,7 +1452,7 @@
       "id": 20,
       "gridPos": {
         "x": 0,
-        "y": 94,
+        "y": 95,
         "w": 6,
         "h": 8
       }
@@ -1516,7 +1516,7 @@
       "id": 21,
       "gridPos": {
         "x": 6,
-        "y": 94,
+        "y": 95,
         "w": 6,
         "h": 8
       }
@@ -1579,7 +1579,7 @@
       "id": 22,
       "gridPos": {
         "x": 12,
-        "y": 94,
+        "y": 95,
         "w": 12,
         "h": 8
       }

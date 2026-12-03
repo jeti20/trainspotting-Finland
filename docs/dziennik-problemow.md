@@ -333,3 +333,22 @@ nikt by go nie zauważył.
 Przy okazji zrzutów: `page.screenshot({clip})` w puppeteer domyślnie włącza
 `captureBeyondViewport`. Grafana przerysowuje wtedy stronę i panele wychodzą puste. Pomaga
 `captureBeyondViewport: false` i viewport wysoki na całą stronę.
+
+## 27. "Trains on the move" zawyżone po restarcie conductora
+
+**Objaw.** Po nocnej przerwie lokalny stack pokazywał 81 pociągów w trasie, a API Digitraffic
+podawało 61.
+
+**Przyczyna.** Flaga `running` w stanie zmienia się tylko wtedy, gdy API przyśle zmianę pociągu.
+Pociąg, który skończył kurs, kiedy conductor nie działał (restart, wdrożenie, awaria), wypada
+z `/live-trains`, zanim conductor zobaczy jego ostatnią aktualizację. W stanie zostaje
+`running: true` aż do usunięcia wpisu po 2 dniach.
+
+**Rozwiązanie.** Przy starcie i potem co 15 minut (`REFRESH_SECONDS`) conductor czyta pełną listę
+(`version=0`), zeruje `running` wszystkim pociągom w stanie i ustawia go tylko tym, które API
+podaje jako jadące. Test `test_refresh_stops_trains_that_left_the_api`.
+
+Przy okazji: wyjątek przy jednym pociągu (np. brakujące pole w danych) przerywał cały poll.
+Wersja nie szła do przodu, więc następny poll trafiał na ten sam pociąg, i tak w kółko: conductor
+stałby w miejscu. Teraz taki pociąg jest pomijany z wpisem w logu i licznikiem
+`trainspotting_train_errors_total`. Test `test_one_broken_train_does_not_stop_the_poll`.

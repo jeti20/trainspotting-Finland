@@ -72,11 +72,11 @@
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 9
+        "h": 10
       },
       "options": {
         "mode": "markdown",
-        "content": "### Follow one train, station by station\n\nPick a train in the **Train** menu above. Everything on this page is **one trace** from Grafana Tempo,\nshown four ways: a delay chart, a map, a table and the raw trace.\n\n| In the trace | Means |\n|---|---|\n| **top bar** (service *VR*) | the timetable: from departure to the **planned** arrival |\n| **ride** | travelling from one point to the next |\n| **stop** | standing at a passenger station (**red** = arrived late) |\n| **pass** | passing a station or junction without stopping |\n| **late** | from the scheduled to the actual arrival: its length **is** the delay |\n\nThe text next to each bar says it in words, e.g. *\"Stopped 2 min at Tampere (track 3), 6 min late\"*.\nA late train's bars run past the end of the timetable bar. [← All trains](/d/trainspotting) · [Source code](https://github.com/jeti20/trainspotting-Finland)\n"
+        "content": "### Follow one train, station by station\n\nPick a train in the **Train** menu above. Everything on this page is **one trace** from Grafana Tempo,\nshown four ways: a delay chart, a map, a table and the raw trace.\n\n| In the trace | Means |\n|---|---|\n| **top bar** (service *VR*) | the timetable: from departure to the **planned** arrival |\n| **ride** | travelling from one point to the next |\n| **stop** | standing at a passenger station (**red** = arrived late) |\n| **pass** | passing a station or junction without stopping |\n| **late** | from the scheduled to the actual arrival: its length **is** the delay |\n\nThe text next to each bar says it in words, e.g. *\"Stopped 2 min at Tampere (track 3), 6 min late\"*.\nA late train's bars run past the end of the timetable bar. [← All trains](/d/trainspotting) · [Source code](https://github.com/jeti20/trainspotting-Finland)\n\n*Source of train data: [Fintraffic / digitraffic.fi](https://www.digitraffic.fi/en/railway-traffic/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted by this project into traces, metrics and logs; not endorsed by Fintraffic.*\n"
       },
       "transparent": true
     },
@@ -118,7 +118,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -206,7 +206,7 @@
       ],
       "gridPos": {
         "x": 6,
-        "y": 9,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -294,7 +294,7 @@
       ],
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -370,7 +370,7 @@
       ],
       "gridPos": {
         "x": 18,
-        "y": 9,
+        "y": 10,
         "w": 6,
         "h": 4
       },
@@ -471,7 +471,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 14,
         "w": 24,
         "h": 10
       },
@@ -583,7 +583,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 24,
         "w": 10,
         "h": 20
       },
@@ -757,7 +757,7 @@
       ],
       "gridPos": {
         "x": 10,
-        "y": 23,
+        "y": 24,
         "w": 14,
         "h": 20
       },
@@ -872,7 +872,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 51,
         "w": 24,
         "h": 24
       }
@@ -898,7 +898,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 43,
+        "y": 44,
         "w": 24,
         "h": 7
       },

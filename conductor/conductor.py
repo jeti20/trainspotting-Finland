@@ -40,6 +40,9 @@ CATEGORIES = set(os.environ.get("TRAIN_CATEGORIES", "Long-distance,Commuter").sp
 STATE_FILE = os.environ.get("STATE_FILE", "/data/state.json")
 MAX_SPANS_PER_REQUEST = 2000
 ANNOUNCE_WINDOW_S = 15 * 60
+# How often the full live-train list is re-read to correct "running" (trains that
+# finished while the conductor was down never send it a final update).
+REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "900"))
 METRICS_PORT = int(os.environ.get("METRICS_PORT", "9464"))
 
 # A stop counts as late (span status ERROR) from this many minutes - the
@@ -285,7 +288,9 @@ def process_train(train, state, stations, cause_names, batch):
     for i, stop in enumerate(stops):
         arr, dep = stop["arr"], stop["dep"]
         final = i == len(stops) - 1
-        if i > 0 and i not in done and last_dep and arr and "actualTime" in arr                 and (final or (dep and "actualTime" in dep)):
+        arrived = arr and "actualTime" in arr
+        left = final or (dep and "actualTime" in dep)
+        if i > 0 and i not in done and last_dep and arrived and left:
             emit_segment(batch, trace_id, root_id, key, base, threshold, stations, cause_names,
                          stops, last_dep, i)
             done.add(i)
@@ -450,7 +455,7 @@ class Metrics:
     def __init__(self, stations):
         self.stations = stations
         self.lock = threading.Lock()
-        self.counters = {"polls": 0, "poll_errors": 0, "spans": 0, "announcements": 0}
+        self.counters = {"polls": 0, "poll_errors": 0, "train_errors": 0, "spans": 0, "announcements": 0}
         self.causes = collections.Counter()   # delay cause category -> recent stops with it
         self.running = collections.Counter()  # train category -> trains on the move now
         self.last_success = 0.0
@@ -487,6 +492,7 @@ class Metrics:
                 "# TYPE trainspotting_delay_causes_recent gauge"]
         out += [f'trainspotting_delay_causes_recent{{category="{esc(cat)}"}} {n}' for cat, n in sorted(causes.items())]
         for key, help_ in (("polls", "Digitraffic polls"), ("poll_errors", "Failed polls"),
+                           ("train_errors", "Trains skipped because their data could not be processed"),
                            ("spans", "Spans sent to Alloy"), ("announcements", "Announcements sent to Alloy")):
             out += [f"# HELP trainspotting_{key}_total {help_}.", f"# TYPE trainspotting_{key}_total counter",
                     f"trainspotting_{key}_total {counters[key]}"]
@@ -555,8 +561,13 @@ def poll_once(state, stations, causes, metrics=None):
             continue
         key = f"{train['departureDate']}/{train['trainNumber']}"
         entry = state["trains"].setdefault(key, {})
-        update_train_info(entry, train)
-        process_train(train, entry, stations, causes, batch)
+        try:
+            update_train_info(entry, train)
+            process_train(train, entry, stations, causes, batch)
+        except Exception:  # one odd train must not stop every poll after it
+            log.exception("skipping train %s", key)
+            if metrics:
+                metrics.add(train_errors=1)
         if len(batch) >= MAX_SPANS_PER_REQUEST:
             spans, logs = spans + len(batch), logs + len(batch.logs)
             send(batch)
@@ -593,9 +604,16 @@ def publish_train_info(state, metrics):
         causes=sum((collections.Counter(v.get("causes", {})) for v in recent), collections.Counter()))
 
 
-def refresh_train_info(state, metrics):
-    """At start-up, fill running/causes for every current train (no spans are sent)."""
-    for train in get_json("/live-trains?version=0"):
+def refresh_train_info(state, metrics, trains=None):
+    """Re-read running/causes for every current train (no spans are sent).
+
+    A train that finished while the conductor was down drops out of the API
+    without a final update, so every train not in the list stops counting as running.
+    """
+    trains = get_json("/live-trains?version=0") if trains is None else trains
+    for entry in state["trains"].values():
+        entry["running"] = False
+    for train in trains:
         if train["trainCategory"] in CATEGORIES:
             key = f"{train['departureDate']}/{train['trainNumber']}"
             update_train_info(state["trains"].setdefault(key, {}), train)
@@ -609,11 +627,14 @@ def main():
     metrics = Metrics(stations)
     serve_metrics(metrics)
     state = load_state()
-    try:
-        refresh_train_info(state, metrics)
-    except Exception:
-        log.exception("could not refresh train info, continuing")
+    last_refresh = 0.0
     while True:
+        if time.time() - last_refresh >= REFRESH_SECONDS:
+            try:
+                refresh_train_info(state, metrics)
+                last_refresh = time.time()
+            except Exception:
+                log.exception("could not refresh train info, continuing")
         metrics.add(polls=1)
         try:
             state = poll_once(state, stations, causes, metrics)
