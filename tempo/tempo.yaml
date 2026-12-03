@@ -14,6 +14,12 @@ server:
   http_listen_port: 3200
   log_level: warn
 
+query_frontend:
+  search:
+    # The "Follow one train" dashboard lists every stop of one train in a single
+    # spanset; a long-distance train passes 100+ timing points (default max 100).
+    max_spans_per_span_set: 1000
+
 distributor:
   receivers:
     otlp:

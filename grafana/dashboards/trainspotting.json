@@ -18,10 +18,25 @@
   "schemaVersion": 41,
   "links": [
     {
+      "title": "Follow one train",
+      "type": "link",
+      "url": "/d/trainspotting-journey",
+      "icon": "dashboard",
+      "keepTime": true,
+      "includeVars": true
+    },
+    {
       "title": "Explore traces",
       "type": "link",
       "url": "/explore?left=%7B%22datasource%22:%22tempo%22%7D",
       "icon": "external link"
+    },
+    {
+      "title": "Source code",
+      "type": "link",
+      "url": "https://github.com/jeti20/trainspotting-Finland",
+      "icon": "external link",
+      "targetBlank": true
     }
   ],
   "panels": [
@@ -30,7 +45,7 @@
       "title": "",
       "options": {
         "mode": "markdown",
-        "content": "### Every train in Finland is a **request**. Every station is a **microservice**. Being late is a **span**.\n\nLive data from the Finnish railway, watched with the tools normally used for software: **traces** (Grafana Tempo),\n**metrics** (Prometheus) and **logs** (Loki). Every train is followed from its first to its last station.\n\n**How to read this page**\n- **Late** means 3+ minutes for commuter trains and 5+ minutes for long-distance trains (the Finnish rule).\n- **Map:** the coloured circles are **passenger stations**, not trains. The colour says how many of the trains that\n  arrived there were late: 🟢 under 10 % · 🟡 10-30 % · 🟠 30-50 % · 🔴 half or more. The small grey dots are **points\n  on the track** a train passed (stations, junctions, sidings). Nobody drew the rail lines: they appear wherever trains have been.\n  **Faint circles** are passenger stations where no train stopped in the selected time range.\n- **Delay chart:** brighter = more trains were that late at that moment. Each blue dot is one real train: click it.\n- **Bottom of the page:** one train's whole trip, station by station. Pick a train in the **Train** menu at the top or in the table."
+        "content": "### Every train in Finland is a **request**. Every station is a **microservice**. Being late is a **span**.\n\nLive data from the Finnish railway, watched with the tools normally used for software: **traces** (Grafana Tempo),\n**metrics** (Prometheus) and **logs** (Loki). Every train is followed from its first to its last station.\n\n**How to read this page**\n- **Late** means 3+ minutes for commuter trains and 5+ minutes for long-distance trains (the Finnish rule).\n- **Map:** the coloured circles are **passenger stations**, not trains. The colour says how many of the trains that\n  arrived there were late: 🟢 under 10 % · 🟡 10-30 % · 🟠 30-50 % · 🔴 half or more. The small grey dots are **points\n  on the track** a train passed (stations, junctions, sidings). Nobody drew the rail lines: they appear wherever trains have been.\n  **Faint circles** are passenger stations where no train stopped in the selected time range.\n- **Delay chart:** brighter = more trains were that late at that moment. Each blue dot is one real train: click it.\n- **Bottom of the page:** one train's whole trip as a trace. Pick a train in the **Train** menu at the top or in the table.\n- **[Follow one train →](/d/trainspotting-journey)** the same trace as a delay chart, a route map and a station-by-station table."
       },
       "transparent": true,
       "id": 1,
@@ -773,7 +788,7 @@
     {
       "type": "table",
       "title": "Trains that arrived 5+ minutes late",
-      "description": "TraceQL search in Tempo: { name = \"late\" && duration >= 5m }. One row per late arrival. Click a train to see its whole journey at the bottom of the page.",
+      "description": "TraceQL search in Tempo: { name = \"late\" && duration >= 5m }. One row per late arrival. Click a train to follow it station by station, or to show its trace at the bottom of this page.",
       "datasource": {
         "type": "tempo",
         "uid": "tempo"
@@ -846,7 +861,11 @@
                 "id": "links",
                 "value": [
                   {
-                    "title": "Show this train's journey below",
+                    "title": "Follow this train (station by station, map, delay chart)",
+                    "url": "/d/trainspotting-journey/?${__url_time_range}&var-train=${__data.fields.traceIdHidden}"
+                  },
+                  {
+                    "title": "Show its trace at the bottom of this page",
                     "url": "/d/trainspotting/?${__url_time_range}&var-train=${__data.fields.traceIdHidden}"
                   }
                 ]
@@ -1348,7 +1367,13 @@
         "y": 73,
         "w": 24,
         "h": 20
-      }
+      },
+      "links": [
+        {
+          "title": "Follow this train: delay chart, route map, table",
+          "url": "/d/trainspotting-journey/?${__url_time_range}&var-train=${train}"
+        }
+      ]
     },
     {
       "type": "row",

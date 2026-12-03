@@ -51,11 +51,11 @@ those edges directly: *Busiest stretches of track* and *Where do trains stand th
 
 ## One train, as a trace
 
-![The night train PYO 274 Kemijärvi to Helsinki, on its way](docs/img/trace.png)
+![S 88 Jyväskylä to Helsinki as a trace in Tempo](docs/img/trace.png)
 
-*PYO 274, the night train from Kemijärvi in Lapland to Helsinki, about a third of the way
-through its 14-hour timetable. It stood 50 minutes in Rovaniemi and was a minute or two
-late at several points.*
+*S 88 from Jyväskylä to Helsinki: 126 spans, 60 stations, 3 h 49 min. The text next to
+each bar is the span's `label` attribute, a plain sentence such as "Stopped 4 min at Jämsä
+(track 2), 2 min early", shown by the Tempo datasource setting `spanBar: {type: Tag, tag: label}`.*
 
 The top bar (service `VR`) is the **timetable**. It starts when the train leaves and ends at
 the planned arrival. Under it the stations follow one another: `ride` to the next station,
@@ -63,6 +63,17 @@ the planned arrival. Under it the stations follow one another: `ride` to the nex
 train runs late, its spans **stick out past the end of the timetable**, so you can see the
 delay without reading a number. Click a red `stop` for the delay cause event, or use
 *Logs for this span* to read the station announcements of that train.
+
+## Follow one train
+
+![Follow one train: S 88 Jyväskylä to Helsinki](docs/img/journey.png)
+
+A second dashboard, **Trainspotting - follow one train**, takes one trace and shows it four
+ways: how late the train was at each point (bar chart), the route on a map, a station-by-station
+table and the raw trace, plus the train's station announcements from Loki. All of it comes from
+TraceQL queries over a single trace (`{ trace:id = "$train" && (name = "stop" || name = "pass") }
+| select(...)`), so the map and the chart need no other data source. Open it from the
+**Follow one train** link, or click a train in the *Trains that arrived 5+ minutes late* table.
 
 ## What's on the dashboard
 
@@ -82,7 +93,7 @@ delay without reading a number. Click a red `stop` for the delay cause event, or
 | *Where do trains catch up?* | **TraceQL metrics** | the mirror of *lose time*: stretches where late trains made up the most minutes (`span.delay.recovered_minutes`) |
 | *Busiest stations* | span metrics | stops per station |
 | *Behind the scenes* (row) | conductor + Tempo self-metrics | seconds since the last update from Digitraffic, failed polls, spans per minute sent by the conductor vs received by Tempo |
-| *One train's trip* | Tempo trace view | the train picked in the **Train** menu (filled from Tempo tag values) or in the table |
+| *One train's trip* | Tempo trace view | the train picked in the **Train** menu (filled from Tempo tag values) or in the table; the panel links to **Follow one train** |
 
 ## TraceQL cookbook
 
@@ -251,7 +262,7 @@ alloy/config.alloy    OTLP in, traces -> Tempo, logs -> Loki
 tempo/tempo.yaml      monolithic Tempo 3 + metrics-generator
 loki/loki.yaml
 prometheus/           prometheus.yml, rules/trains.yml, tests/rules_test.yml
-grafana/              provisioning (datasources wired to each other) + dashboard
+grafana/              provisioning (datasources wired to each other) + 2 dashboards
 docs/                 screenshots, problem log (Polish)
 ```
 

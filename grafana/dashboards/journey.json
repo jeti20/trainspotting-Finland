@@ -1,0 +1,913 @@
+{
+  "uid": "trainspotting-journey",
+  "title": "Trainspotting - follow one train",
+  "description": "One train's trace from Tempo as a delay chart, a route map, a table and the raw waterfall.",
+  "tags": [
+    "tempo",
+    "traces",
+    "trains"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 0,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "schemaVersion": 41,
+  "links": [
+    {
+      "title": "All trains",
+      "type": "link",
+      "url": "/d/trainspotting",
+      "icon": "dashboard",
+      "keepTime": true
+    },
+    {
+      "title": "Source code",
+      "type": "link",
+      "url": "https://github.com/jeti20/trainspotting-Finland",
+      "icon": "external link",
+      "targetBlank": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "train",
+        "label": "Train",
+        "datasource": {
+          "type": "tempo",
+          "uid": "tempo"
+        },
+        "query": {
+          "type": 1,
+          "label": "train.pick",
+          "refId": "TempoDatasourceVariableQueryEditor-VariableQuery"
+        },
+        "definition": "train.pick",
+        "regex": "/(?<text>[^|]+)\\|(?<value>[0-9a-f]+)/",
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "current": {},
+        "options": [],
+        "description": "Trains seen in the selected time range: number, route and date."
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "text",
+      "id": 1,
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### Follow one train, station by station\n\nPick a train in the **Train** menu above. Everything on this page is **one trace** from Grafana Tempo,\nshown four ways: a delay chart, a map, a table and the raw trace.\n\n| In the trace | Means |\n|---|---|\n| **top bar** (service *VR*) | the timetable: from departure to the **planned** arrival |\n| **ride** | travelling from one point to the next |\n| **stop** | standing at a passenger station (**red** = arrived late) |\n| **pass** | passing a station or junction without stopping |\n| **late** | from the scheduled to the actual arrival: its length **is** the delay |\n\nThe text next to each bar says it in words, e.g. *\"Stopped 2 min at Tampere (track 3), 6 min late\"*.\nA late train's bars run past the end of the timetable bar. [← All trains](/d/trainspotting) · [Source code](https://github.com/jeti20/trainspotting-Finland)\n"
+      },
+      "transparent": true
+    },
+    {
+      "type": "stat",
+      "id": 2,
+      "title": "Delay at the latest point",
+      "description": "Minutes behind the timetable at the last station or junction the train has reached (Digitraffic's differenceInMinutes).",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^delay[.]minutes$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: min",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 3
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 3,
+      "title": "Worst delay on the way",
+      "description": "The most the train was behind the timetable at any point so far.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 9,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "max"
+          ],
+          "fields": "/^delay[.]minutes$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: min",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 3
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 4,
+      "title": "Passenger stops so far",
+      "description": "Stations where the train stopped for passengers ('stop' spans).",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && name = \"stop\" } | select(resource.service.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "count"
+          ],
+          "fields": "/^service[.]name$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "stat",
+      "id": 5,
+      "title": "Arrived late",
+      "description": "Stops reached 3+ min late (commuter) or 5+ min late (long-distance): the 'stop' spans with status ERROR.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && name = \"stop\" && status = error } | select(resource.service.name)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 9,
+        "w": 6,
+        "h": 4
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "count"
+          ],
+          "fields": "/^service[.]name$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "barchart",
+      "id": 6,
+      "title": "How late, station after station",
+      "description": "One bar per station or junction, in the order the train reached them. Height = minutes behind the timetable on arrival; below zero = early. Colour: green under 3, yellow 3-5, orange 5-10, red 10+.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "traceIdHidden": true,
+              "traceService": true,
+              "traceName": true,
+              "spanID": true,
+              "Start time": true,
+              "name": true,
+              "duration": true,
+              "station.lat": true,
+              "station.lon": true,
+              "label": true
+            },
+            "renameByName": {
+              "service.name": "Station",
+              "delay.minutes": "Minutes late"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 10
+      },
+      "options": {
+        "xField": "Station",
+        "colorByField": "Minutes late",
+        "orientation": "vertical",
+        "xTickLabelRotation": -45,
+        "xTickLabelSpacing": 0,
+        "showValue": "never",
+        "barWidth": 0.8,
+        "groupWidth": 0.7,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: min",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 3
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "gradientMode": "none",
+            "lineWidth": 0,
+            "axisLabel": "minutes late",
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "geomap",
+      "id": 7,
+      "title": "The route so far",
+      "description": "Every station and junction the train has reached, joined in order. Colour = minutes late on arrival (same colours as the chart above). Bigger dots are passenger stops.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "station.lat",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "station.lon",
+                "destinationType": "number"
+              }
+            ]
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 10,
+        "h": 20
+      },
+      "options": {
+        "view": {
+          "id": "fit",
+          "lat": 63,
+          "lon": 26,
+          "zoom": 11,
+          "allLayers": true,
+          "padding": 15
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "basemap": {
+          "type": "default",
+          "name": "Basemap",
+          "config": {}
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "layers": [
+          {
+            "type": "route",
+            "name": "Route",
+            "tooltip": false,
+            "location": {
+              "mode": "coords",
+              "latitude": "station.lat",
+              "longitude": "station.lon"
+            },
+            "config": {
+              "arrow": 0,
+              "style": {
+                "color": {
+                  "fixed": "#8e9aab"
+                },
+                "lineWidth": 3,
+                "opacity": 0.7,
+                "size": {
+                  "fixed": 1
+                }
+              }
+            }
+          },
+          {
+            "type": "markers",
+            "name": "Stations",
+            "tooltip": true,
+            "location": {
+              "mode": "coords",
+              "latitude": "station.lat",
+              "longitude": "station.lon"
+            },
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "fixed": 7
+                },
+                "color": {
+                  "field": "delay.minutes",
+                  "fixed": "green"
+                },
+                "opacity": 0.9,
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 3
+              },
+              {
+                "color": "orange",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "table",
+      "id": 8,
+      "title": "Station by station",
+      "description": "The trace as a table: one row per 'stop' or 'pass' span, with the text the conductor wrote for it.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 1,
+          "spss": 1000,
+          "query": "{ trace:id = \"$train\" && (name = \"stop\" || name = \"pass\") } | select(resource.service.name, resource.station.lat, resource.station.lon, span.delay.minutes, span.label)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Start time",
+                "desc": false
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "traceIdHidden": true,
+              "traceService": true,
+              "traceName": true,
+              "spanID": true,
+              "name": true,
+              "duration": true,
+              "station.lat": true,
+              "station.lon": true
+            },
+            "indexByName": {
+              "Start time": 0,
+              "service.name": 1,
+              "delay.minutes": 2,
+              "label": 3
+            },
+            "renameByName": {
+              "Start time": "Arrived",
+              "service.name": "Station",
+              "delay.minutes": "Minutes late",
+              "label": "What happened"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "x": 10,
+        "y": 23,
+        "w": 14,
+        "h": 20
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Arrived"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 160
+              },
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Station"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Minutes late"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 3
+                    },
+                    {
+                      "color": "orange",
+                      "value": 5
+                    },
+                    {
+                      "color": "red",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "traces",
+      "id": 9,
+      "title": "The raw trace: ${train:text}",
+      "description": "The same train as Tempo stores it. Read it top to bottom: the first bar is the timetable, then ride -> stop/pass -> late for every station. The text next to each bar is the span's 'label' attribute. Click a bar for all attributes, delay causes (span events) and links to the station's metrics and announcements.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "$train"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 24,
+        "h": 24
+      }
+    },
+    {
+      "type": "logs",
+      "id": 10,
+      "title": "What the stations announced about this train (live arrivals only)",
+      "description": "Loki: announcements the conductor logs when the train reaches a passenger station while the dashboard's stack is running. Empty? The train reached its stations before the conductor started (those arrivals are in the trace, but not announced). Each line links back to the trace.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"station-announcements\"} | trace_id=\"$train\""
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 7
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Ascending",
+        "enableLogDetails": true
+      }
+    }
+  ]
+}

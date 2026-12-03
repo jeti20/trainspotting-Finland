@@ -102,6 +102,50 @@ def attrs(**kv):
     return out
 
 
+# --------------------------------------------------------------------------- labels
+# Every span carries a `label` attribute: one plain sentence. Grafana's trace view
+# shows it next to the span bar (Tempo datasource: spanBar = Tag "label"), so a
+# trace reads like a trip report instead of "ride 31m 8s".
+
+FINLAND = ZoneInfo("Europe/Helsinki")
+
+
+def clock(ns_value):
+    """Unix nanoseconds -> local Finnish time rounded to the minute, '18:31'
+    (rounded like Digitraffic's differenceInMinutes, so the two agree)."""
+    return datetime.fromtimestamp(round(ns_value / 6e10) * 60, FINLAND).strftime("%H:%M")
+
+
+def duration_text(seconds):
+    seconds = max(0, round(seconds))
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d} min"
+
+
+def delay_text(minutes):
+    if minutes > 0:
+        return f"{minutes} min late"
+    if minutes < 0:
+        return f"{-minutes} min early"
+    return "on time"
+
+
+def ride_label(name_from, name_to, seconds, gained):
+    change = f", lost {gained} min" if gained > 0 else f", made up {-gained} min" if gained < 0 else ""
+    return f"{name_from} → {name_to}, {duration_text(seconds)}{change}"
+
+
+def stop_label(stopping, name, seconds, delay, track=None):
+    if not stopping:
+        return f"Passed {name}, {delay_text(delay)}"
+    where = f" (track {track})" if track else ""
+    return f"Stopped {duration_text(seconds)} at {name}{where}, {delay_text(delay)}"
+
+
 def station_name(stations, code):
     return stations.get(code, {}).get("name", code)
 
@@ -263,15 +307,18 @@ def emit_segment(batch, trace_id, root_id, key, base, threshold, stations, cause
     ride_id = hex_id(key, i, "ride", length=8)
     stop_id = hex_id(key, i, "stop", length=8)
     name_from, name_to = station_name(stations, code_from), station_name(stations, code_to)
+    left_ns = ns(dep_row["actualTime"])
+    gained = delay - dep_row.get("differenceInMinutes", 0)
 
     batch.span(code_from, {
         "traceId": trace_id, "spanId": ride_id, "parentSpanId": root_id,
         "name": "ride", "kind": KIND_CLIENT,
-        "startTimeUnixNano": str(ns(dep_row["actualTime"])), "endTimeUnixNano": str(arr_ns),
-        "attributes": attrs(**base, rail__from=name_from, rail__to=name_to,
+        "startTimeUnixNano": str(left_ns), "endTimeUnixNano": str(arr_ns),
+        "attributes": attrs(**base, label=ride_label(name_from, name_to, (arr_ns - left_ns) / 1e9, gained),
+                            rail__from=name_from, rail__to=name_to,
                             rail__segment=f"{name_from} → {name_to}",
                             delay__at_departure_minutes=dep_row.get("differenceInMinutes", 0),
-                            delay__gained_minutes=delay - dep_row.get("differenceInMinutes", 0),
+                            delay__gained_minutes=gained,
                             # made-up time as a positive number, for "where do trains catch up?"
                             delay__recovered_minutes=max(0, dep_row.get("differenceInMinutes", 0) - delay) or None,
                             peer__service=name_to),
@@ -281,7 +328,9 @@ def emit_segment(batch, trace_id, root_id, key, base, threshold, stations, cause
         "traceId": trace_id, "spanId": stop_id, "parentSpanId": ride_id,
         "name": "stop" if stopping else "pass", "kind": KIND_SERVER,
         "startTimeUnixNano": str(arr_ns), "endTimeUnixNano": str(dep_ns),
-        "attributes": attrs(**base, delay__minutes=delay, rail__track=arr.get("commercialTrack"),
+        "attributes": attrs(**base, label=stop_label(stopping, name_to, (dep_ns - arr_ns) / 1e9, delay,
+                                                     arr.get("commercialTrack")),
+                            delay__minutes=delay, rail__track=arr.get("commercialTrack"),
                             journey__final=i == len(stops) - 1),
         "status": {"code": STATUS_ERROR, "message": f"{delay} min late"} if late else {"code": STATUS_OK},
         "events": cause_events(arr, arr_ns, cause_names),
@@ -292,7 +341,8 @@ def emit_segment(batch, trace_id, root_id, key, base, threshold, stations, cause
             "traceId": trace_id, "spanId": hex_id(key, i, "late", length=8), "parentSpanId": stop_id,
             "name": "late", "kind": KIND_INTERNAL,
             "startTimeUnixNano": str(sched_ns), "endTimeUnixNano": str(arr_ns),
-            "attributes": attrs(**base, delay__minutes=delay),
+            "attributes": attrs(**base, delay__minutes=delay,
+                                label=f"Due {clock(sched_ns)}, arrived {clock(arr_ns)}: {delay_text(delay)}"),
             "status": {"code": STATUS_ERROR if late else STATUS_OK},
         })
     if stopping and arr_ns >= batch.announce_after_ns:
@@ -319,7 +369,9 @@ def emit_root(batch, trace_id, root_id, base, stops, cancelled):
         "traceId": trace_id, "spanId": root_id,
         "name": f"{base['train__name']} {base['train__route']}", "kind": KIND_INTERNAL,
         "startTimeUnixNano": str(start), "endTimeUnixNano": str(max(planned_end, start)),
-        "attributes": attrs(**base, train__planned_arrival=last_arr["scheduledTime"],
+        "attributes": attrs(**base, label=f"Timetable: leaves {clock(start)}, "
+                                          f"due at {clock(planned_end)}" + (" - CANCELLED" if cancelled else ""),
+                            train__planned_arrival=last_arr["scheduledTime"],
                             train__timing_points=len(stops), train__cancelled=cancelled),
         "status": {"code": STATUS_ERROR, "message": "cancelled"} if cancelled else {"code": STATUS_OK},
     })
@@ -334,7 +386,7 @@ def emit_cancelled(batch, trace_id, root_id, key, base, stations, stops):
         "traceId": trace_id, "spanId": span_id, "parentSpanId": root_id,
         "name": "cancelled", "kind": KIND_INTERNAL,
         "startTimeUnixNano": str(now), "endTimeUnixNano": str(now),
-        "attributes": attrs(**base),
+        "attributes": attrs(**base, label=f"Cancelled on the way, at {clock(now)}"),
         "status": {"code": STATUS_ERROR, "message": "cancelled"},
     })
     announce_cancelled(batch, trace_id, span_id, base)

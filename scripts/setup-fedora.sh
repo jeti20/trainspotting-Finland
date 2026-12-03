@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Trainspotting on a fresh Fedora server: Docker, the stack, Caddy on port 80.
+# Trainspotting on a fresh Fedora server: Docker, the stack, Caddy with HTTPS.
 #
-#   sudo bash setup-fedora.sh [PUBLIC_IP_OR_URL]    # default: the server's own IP
+#   sudo bash setup-fedora.sh [DOMAIN]
+#
+# Without DOMAIN the site is served at <ip-with-dashes>.sslip.io, a free hostname
+# that resolves to the server's IP, so Caddy can get a Let's Encrypt certificate
+# without buying a domain. With your own domain, point its A record at the server.
 #
 # Safe to run again: an existing clone is updated with git pull and an existing
 # .env is kept, so the admin password does not change.
@@ -10,10 +14,12 @@ set -euo pipefail
 
 REPO_URL="https://github.com/jeti20/trainspotting-Finland.git"
 APP_DIR="/root/trainspotting-Finland"
-# Default: the server's first IP address (on a typical VPS that is the public one).
-PUBLIC="${1:-$(hostname -I | awk '{print $1}')}"
-[ -n "$PUBLIC" ] || { echo "Could not detect the server IP - pass it: bash $0 <ip>"; exit 1; }
-case "$PUBLIC" in http://*|https://*) ROOT_URL="$PUBLIC" ;; *) ROOT_URL="http://$PUBLIC" ;; esac
+# The server's first IP address (on a typical VPS that is the public one).
+SERVER_IP="$(hostname -I | awk '{print $1}')"
+[ -n "$SERVER_IP" ] || { echo "Could not detect the server IP"; exit 1; }
+DOMAIN="${1:-${SERVER_IP//./-}.sslip.io}"
+DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
+ROOT_URL="https://$DOMAIN"
 
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m    OK: %s\033[0m\n' "$*"; }
@@ -74,23 +80,41 @@ curl -fs http://127.0.0.1:3000/api/health >/dev/null 2>&1 \
 docker compose ps
 ok "stack running"
 
-step "6/6 Caddy on port 80 + firewall"
+step "6/6 Caddy (HTTPS for $DOMAIN) + firewall"
 dnf install -y caddy
-cat > /etc/caddy/Caddyfile <<'EOF'
-:80 {
+# Caddy gets and renews the certificate itself; port 80 is needed for that and
+# redirects to HTTPS. The bare IP redirects to the hostname.
+# HSTS: browsers always use HTTPS. /metrics: Grafana's internal metrics stay private.
+cat > /etc/caddy/Caddyfile <<EOF
+$DOMAIN {
+    header Strict-Transport-Security max-age=31536000
+    respond /metrics 404
     reverse_proxy 127.0.0.1:3000
+}
+
+http://$SERVER_IP {
+    redir https://$DOMAIN{uri} permanent
 }
 EOF
 command -v setsebool >/dev/null 2>&1 && setsebool -P httpd_can_network_connect 1 || true
-systemctl enable caddy
-systemctl restart caddy
 if systemctl is-active --quiet firewalld; then
-  firewall-cmd --permanent --add-service=http
+  firewall-cmd --permanent --add-service=http --add-service=https
   firewall-cmd --reload
 fi
-sleep 2
-code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)"
-case "$code" in 200|301|302) ok "Caddy answers ($code)";; *) fail "Caddy returned $code - check: journalctl -u caddy";; esac
+systemctl enable caddy
+systemctl restart caddy
+printf '    waiting for the certificate'
+code=000
+for _ in $(seq 1 30); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/" || true)"
+  case "$code" in 200|301|302) break;; esac
+  printf '.'; sleep 3
+done
+echo
+case "$code" in
+  200|301|302) ok "HTTPS works ($code)";;
+  *) fail "no valid HTTPS yet (got $code) - check: journalctl -u caddy --since -5min";;
+esac
 
 cat <<EOF
 
@@ -99,8 +123,8 @@ cat <<EOF
   Grafana login:     admin / $ADMIN_PASS
   (stored in $APP_DIR/.env)
 
-  If the page does not open from your computer, open port 80/TCP
-  in your hosting provider's firewall as well.
+  If the page does not open from your computer, open ports 80 and
+  443/TCP in your hosting provider's firewall as well.
 
   Update later:      sudo bash $APP_DIR/scripts/setup-fedora.sh
 =====================================================================

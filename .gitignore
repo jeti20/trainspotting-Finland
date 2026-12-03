@@ -20,3 +20,6 @@ desktop.ini
 # scratch
 tmp/
 scratch/
+
+# python
+__pycache__/

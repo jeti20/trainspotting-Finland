@@ -112,6 +112,27 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(jas["events"][0]["name"], "delay cause")
         self.assertEqual(attr(jas["events"][0], "cause.category"), "Traffic control")
 
+    def test_every_span_has_a_plain_language_label(self):
+        self.assertTrue(all(attr(s, "label") for s in self.spans))
+        root = next(s for s in self.spans if "parentSpanId" not in s)
+        self.assertRegex(attr(root, "label"), r"^Timetable: leaves \d\d:\d\d, due at \d\d:\d\d$")
+        self.assertRegex(attr(by_name(self.spans, "ride")[0], "label"), r"^Pieksämäki → Naarajärvi, \d+ min")
+        final = next(s for s in self.spans if attr(s, "journey.final"))
+        self.assertRegex(attr(final, "label"), r"^Stopped .* at Tampere.*, 6 min late$")
+        self.assertTrue(all(attr(s, "label").startswith("Passed ") for s in by_name(self.spans, "pass")))
+        self.assertTrue(all(attr(s, "label").startswith("Due ") for s in by_name(self.spans, "late")))
+
+    def test_label_wording(self):
+        self.assertEqual(c.duration_text(53), "53 s")
+        self.assertEqual(c.duration_text(31 * 60 + 8), "31 min")
+        self.assertEqual(c.duration_text(14 * 3600 + 15 * 60), "14 h 15 min")
+        self.assertEqual(c.delay_text(0), "on time")
+        self.assertEqual(c.delay_text(-2), "2 min early")
+        self.assertEqual(c.ride_label("A", "B", 600, 2), "A → B, 10 min, lost 2 min")
+        self.assertEqual(c.ride_label("A", "B", 600, -1), "A → B, 10 min, made up 1 min")
+        self.assertEqual(c.stop_label(True, "Tampere", 120, 6, "3"), "Stopped 2 min at Tampere (track 3), 6 min late")
+        self.assertEqual(c.clock(c.ns("2026-10-27T16:00:00Z")), "18:00")  # UTC+2 in late October
+
     def test_made_up_time_is_positive(self):
         for ride in by_name(self.spans, "ride"):
             gained, recovered = attr(ride, "delay.gained_minutes"), attr(ride, "delay.recovered_minutes")

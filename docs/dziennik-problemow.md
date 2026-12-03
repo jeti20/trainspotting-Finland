@@ -276,3 +276,60 @@ historii drugi raz, bo metrics-generator policzyłby świeże spany podwójnie.
 
 **Pociągi w trasie.** API ma pole `runningCurrently`. Conductor zapisuje je w stanie pociągu
 i wystawia `trainspotting_trains_running{train_category}`.
+
+## 22. Trace czytelny tylko dla kogoś, kto zna model danych
+
+**Objaw.** W widoku trace'a widać było same nazwy operacji (`ride`, `stop`, `pass`, `late`) i czasy
+trwania. Żeby zrozumieć, co się stało na stacji, trzeba było klikać w span i czytać atrybuty.
+
+**Rozwiązanie.** Conductor dodaje do każdego spanu atrybut `label` ze zdaniem po angielsku, np.
+"Stopped 2 min at Pasila (track 6), 10 min late" albo "Helsinki → Pasila, 6 min, lost 1 min".
+W datasource Tempo ustawienie `spanBar: {type: Tag, tag: label}` pokazuje ten tekst obok każdego
+paska. Doszły 2 testy (22 razem).
+
+## 23. Jeden pociąg w TraceQL obcięty do 100 spanów
+
+**Objaw.** Zapytanie `{ trace:id = "..." && (name = "stop" || name = "pass") }` dla długiego pociągu
+zwracało tylko część stacji.
+
+**Przyczyna.** Tempo zwraca domyślnie najwyżej 100 spanów na spanset
+(`query_frontend.search.max_spans_per_span_set`), a długi pociąg ma ich ponad 200.
+
+**Rozwiązanie.** `max_spans_per_span_set: 1000` w `tempo/tempo.yaml`, a w zapytaniach paneli `spss: 1000`.
+
+## 24. Transformacje tabeli spanów nie widziały pola `time`
+
+**Objaw.** Sortowanie i zmiana nazw kolumn w panelach dashboardu "Follow one train" nie działały,
+choć API (`/api/ds/query`) zwracało pole `time`.
+
+**Przyczyna.** Przeglądarkowa część pluginu Tempo zmienia nazwę pola na **"Start time"** już po
+odpowiedzi z backendu. Transformacje działają na tej nazwie, a nie na tej z API.
+
+**Rozwiązanie.** W transformacjach używam `Start time`.
+
+## 25. Mapa trasy pociągu za bardzo oddalona
+
+**Objaw.** Geomap z widokiem `fit` pokazywał całą Finlandię, a trasa była małą kreską.
+
+**Przyczyna.** W trybie `fit` parametr `zoom` nie jest przybliżeniem startowym, tylko
+**maksymalnym**. Ustawione 5 nie pozwalało przybliżyć bardziej niż do całego kraju.
+
+**Rozwiązanie.** `zoom: 11`: mapa dopasowuje się do trasy, a krótkie trasy podmiejskie nie są
+przybliżane do pojedynczej ulicy.
+
+## 26. Panel komunikatów Loki pusty dla wybranego pociągu
+
+**Objaw.** Na dashboardzie "Follow one train" panel komunikatów pokazywał NO DATA.
+
+**Przyczyna.** Zapytanie `{service_name="station-announcements"} | trace_id="$train"` było dobre
+(`trace_id` jest w structured metadata z OTLP). Conductor wysyła komunikaty tylko o przyjazdach
+widzianych na żywo (ostatnie 15 minut, pkt 4), a wybrany pociąg przejechał trasę, zanim conductor
+wystartował. Jego przyjazdy są w trace'ie, ale nikt ich nie "ogłosił".
+
+**Rozwiązanie.** Bez zmian w zapytaniu. Panel ma w tytule "(live arrivals only)", a w opisie
+wyjaśnienie, skąd bierze się pusty wynik. Przeniosłem go też nad trace, bo pod długim trace'em
+nikt by go nie zauważył.
+
+Przy okazji zrzutów: `page.screenshot({clip})` w puppeteer domyślnie włącza
+`captureBeyondViewport`. Grafana przerysowuje wtedy stronę i panele wychodzą puste. Pomaga
+`captureBeyondViewport: false` i viewport wysoki na całą stronę.

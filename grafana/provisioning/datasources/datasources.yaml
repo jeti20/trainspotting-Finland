@@ -31,6 +31,11 @@ datasources:
         datasourceUid: prometheus
       nodeGraph:
         enabled: true
+      # Next to every span bar, the conductor's plain-language `label` attribute
+      # ("Stopped 2 min at Tampere, 6 min late") instead of a bare duration.
+      spanBar:
+        type: Tag
+        tag: label
       tracesToLogsV2:
         datasourceUid: loki
         filterByTraceID: true
